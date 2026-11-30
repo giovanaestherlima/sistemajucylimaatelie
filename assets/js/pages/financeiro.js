@@ -637,8 +637,9 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
         let comprovante_nome = despesa?.comprovante_nome || null;
         const fileInput = dlg.querySelector('#desp-comp');
         if (fileInput?.files?.[0]) {
-          comprovante_nome = fileInput.files[0].name;
-          comprovante_url = await lerArquivoComoDataUrl(fileInput.files[0]);
+          const arq = await lerArquivoComoDataUrl(fileInput.files[0]);
+          comprovante_url = arq.url;
+          comprovante_nome = arq.nome;
         }
         const payload = {
           descricao: dlg.querySelector('#desp-desc').value.trim(),
@@ -739,8 +740,9 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
         let comprovante_nome = null;
         const f = dlg.querySelector('#baixa-comp')?.files?.[0];
         if (f) {
-          comprovante_nome = f.name;
-          comprovante_url = await lerArquivoComoDataUrl(f);
+          const arq = await lerArquivoComoDataUrl(f);
+          comprovante_url = arq.url;
+          comprovante_nome = arq.nome;
         }
         await apiFetch(`/api/financeiro/despesas/${despesa.id}/baixa`, {
           method: 'POST',
@@ -1110,8 +1112,8 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
       inp.onchange = async () => {
         const f = inp.files?.[0];
         if (!f) return;
-        const url = await lerArquivoComoDataUrl(f);
-        await onLoaded(url, f.name);
+        const arq = await lerArquivoComoDataUrl(f);
+        await onLoaded(arq.url, arq.nome);
       };
       inp.click();
     }
