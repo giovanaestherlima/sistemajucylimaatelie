@@ -166,8 +166,8 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
             <button type="button" class="btn btn-sm ${state.subTab === 'RECEBER' ? 'btn-primario' : 'btn-secundario'}" data-tab="RECEBER">Contas a receber</button>
           </div>
         </div>
-        <div>
-          ${state.subTab === 'PAGAR' ? '<button type="button" id="btn-nova-despesa" class="btn btn-primario">Nova conta a pagar</button>' : ''}
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+          ${state.subTab === 'PAGAR' ? '<button type="button" id="btn-nova-categoria" class="btn btn-secundario">Nova categoria</button><button type="button" id="btn-nova-despesa" class="btn btn-primario">Nova conta a pagar</button>' : ''}
         </div>
       </header>
     `;
@@ -540,7 +540,10 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
           </div>
           <div class="grid-2">
             <div>
-              <label>Categoria</label>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:0.35rem;">
+                <label style="margin:0;">Categoria</label>
+                <button type="button" id="desp-nova-cat" class="btn btn-secundario btn-sm" style="min-height:28px;padding:0.15rem 0.55rem;font-size:0.78rem;">Nova categoria</button>
+              </div>
               <select id="desp-cat">
                 <option value="">Sem categoria</option>
                 ${state.categorias
@@ -623,6 +626,19 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
     };
     dlg.querySelector('#dlg-fechar').onclick = fechar;
     dlg.querySelector('#dlg-cancel').onclick = fechar;
+
+    dlg.querySelector('#desp-nova-cat')?.addEventListener('click', () => {
+      abrirModalNovaCategoria((novaCat) => {
+        const sel = dlg.querySelector('#desp-cat');
+        if (sel && novaCat?.id) {
+          const opt = document.createElement('option');
+          opt.value = String(novaCat.id);
+          opt.textContent = novaCat.nome;
+          sel.appendChild(opt);
+          sel.value = String(novaCat.id);
+        }
+      });
+    });
 
     const chkPago = dlg.querySelector('#desp-japago');
     if (chkPago) {
@@ -734,6 +750,19 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
     dlg.querySelector('#dlg-fechar').onclick = fechar;
     dlg.querySelector('#dlg-cancel').onclick = fechar;
 
+    dlg.querySelector('#desp-nova-cat')?.addEventListener('click', () => {
+      abrirModalNovaCategoria((novaCat) => {
+        const sel = dlg.querySelector('#desp-cat');
+        if (sel && novaCat?.id) {
+          const opt = document.createElement('option');
+          opt.value = String(novaCat.id);
+          opt.textContent = novaCat.nome;
+          sel.appendChild(opt);
+          sel.value = String(novaCat.id);
+        }
+      });
+    });
+
     dlg.querySelector('#form-baixa-desp').onsubmit = async (e) => {
       e.preventDefault();
       try {
@@ -818,6 +847,19 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
     dlg.querySelector('#dlg-fechar').onclick = fechar;
     dlg.querySelector('#dlg-cancel').onclick = fechar;
 
+    dlg.querySelector('#desp-nova-cat')?.addEventListener('click', () => {
+      abrirModalNovaCategoria((novaCat) => {
+        const sel = dlg.querySelector('#desp-cat');
+        if (sel && novaCat?.id) {
+          const opt = document.createElement('option');
+          opt.value = String(novaCat.id);
+          opt.textContent = novaCat.nome;
+          sel.appendChild(opt);
+          sel.value = String(novaCat.id);
+        }
+      });
+    });
+
     dlg.querySelector('#form-baixa-rec').onsubmit = async (e) => {
       e.preventDefault();
       try {
@@ -845,6 +887,71 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
         await carregarDados();
       } catch (err) {
         alert(err.message || 'Erro ao registrar recebimento.');
+      }
+    };
+  }
+
+  function abrirModalNovaCategoria(onCreated = null) {
+    const dlg = document.createElement('dialog');
+    dlg.style.maxWidth = '440px';
+    dlg.innerHTML = `
+      <form id="form-nova-cat" style="padding:1.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:1rem;">
+          <h2 style="margin:0;font-size:1.25rem;">Nova categoria de despesa</h2>
+          <button type="button" id="dlg-fechar" class="btn btn-secundario btn-sm">Fechar</button>
+        </div>
+        <div style="display:grid;gap:0.85rem;">
+          <div>
+            <label>Nome da categoria</label>
+            <input type="text" id="cat-nome" required placeholder="Ex: Embalagens, Internet, Manutenção" />
+          </div>
+          <div>
+            <label>Natureza padrão</label>
+            <select id="cat-nat">
+              <option value="VARIAVEL">Variável</option>
+              <option value="FIXA">Fixa</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:0.65rem;margin-block-start:1.25rem;">
+          <button type="button" id="dlg-cancel" class="btn btn-secundario">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Salvar categoria</button>
+        </div>
+      </form>
+    `;
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    const fechar = () => {
+      dlg.close();
+      dlg.remove();
+    };
+    dlg.querySelector('#dlg-fechar').onclick = fechar;
+    dlg.querySelector('#dlg-cancel').onclick = fechar;
+
+    dlg.querySelector('#form-nova-cat').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const novaCat = await apiFetch('/api/financeiro/categorias', {
+          method: 'POST',
+          body: JSON.stringify({
+            nome: dlg.querySelector('#cat-nome').value.trim(),
+            tipo: 'DESPESA',
+            natureza: dlg.querySelector('#cat-nat').value,
+          }),
+        });
+        state.categorias.push(novaCat);
+        if (Array.isArray(appState.catalogos?.categorias_financeiras)) {
+          appState.catalogos.categorias_financeiras.push(novaCat);
+        }
+        fechar();
+        if (onCreated) {
+          onCreated(novaCat);
+        } else {
+          state.sucesso = `Categoria "${novaCat.nome}" criada com sucesso.`;
+          await carregarDados();
+        }
+      } catch (err) {
+        alert(err.message || 'Erro ao criar categoria.');
       }
     };
   }
@@ -891,6 +998,19 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
     };
     dlg.querySelector('#dlg-fechar').onclick = fechar;
     dlg.querySelector('#dlg-cancel').onclick = fechar;
+
+    dlg.querySelector('#desp-nova-cat')?.addEventListener('click', () => {
+      abrirModalNovaCategoria((novaCat) => {
+        const sel = dlg.querySelector('#desp-cat');
+        if (sel && novaCat?.id) {
+          const opt = document.createElement('option');
+          opt.value = String(novaCat.id);
+          opt.textContent = novaCat.nome;
+          sel.appendChild(opt);
+          sel.value = String(novaCat.id);
+        }
+      });
+    });
 
     dlg.querySelector('#form-nova-conta').onsubmit = async (e) => {
       e.preventDefault();
@@ -973,6 +1093,19 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
     dlg.querySelector('#dlg-fechar').onclick = fechar;
     dlg.querySelector('#dlg-cancel').onclick = fechar;
 
+    dlg.querySelector('#desp-nova-cat')?.addEventListener('click', () => {
+      abrirModalNovaCategoria((novaCat) => {
+        const sel = dlg.querySelector('#desp-cat');
+        if (sel && novaCat?.id) {
+          const opt = document.createElement('option');
+          opt.value = String(novaCat.id);
+          opt.textContent = novaCat.nome;
+          sel.appendChild(opt);
+          sel.value = String(novaCat.id);
+        }
+      });
+    });
+
     const selTipo = dlg.querySelector('#mov-tipo');
     selTipo.onchange = () => {
       dlg.querySelector('#mov-dest-wrap').style.display = selTipo.value === 'TRANSFERENCIA' ? 'block' : 'none';
@@ -1027,6 +1160,7 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
       };
     });
 
+    container.querySelector('#btn-nova-categoria')?.addEventListener('click', () => abrirModalNovaCategoria());
     container.querySelector('#btn-nova-despesa')?.addEventListener('click', () => abrirModalDespesa());
     container.querySelector('#btn-nova-conta')?.addEventListener('click', () => abrirModalNovaConta());
     container.querySelector('#btn-novo-movimento')?.addEventListener('click', () => abrirModalMovimentoCaixa());
