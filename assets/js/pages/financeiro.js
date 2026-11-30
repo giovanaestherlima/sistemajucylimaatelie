@@ -243,7 +243,7 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                 <th>Valor</th>
                 <th>Pago</th>
                 <th>Status</th>
-                <th>Ações</th>
+                <th style="text-align:right;">Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -270,10 +270,10 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                             <td class="valor-moeda">${formatarBRL(d.valor_ja_pago_centavos ?? d.valor_pago_centavos ?? 0)}</td>
                             <td><span class="${badgeStatus(stExib)}">${escHtml(LABELS_STATUS[stExib] || stExib)}</span></td>
                             <td>
-                              <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:nowrap;">
-                                ${podeBaixa ? `<button type="button" class="btn btn-sm btn-primario btn-baixa-despesa" data-id="${d.id}">Dar baixa</button>` : ''}
+                              <div style="display:flex;gap:0.4rem;align-items:center;justify-content:flex-end;flex-wrap:nowrap;">
+                                ${podeBaixa ? `<button type="button" class="btn btn-sm btn-primario btn-baixa-despesa" data-id="${d.id}" style="min-height:32px;padding:0.25rem 0.65rem;font-size:0.82rem;">Dar baixa</button>` : ''}
                                 <details class="kebab-menu">
-                                  <summary aria-label="Mais ações">⋯</summary>
+                                  <summary aria-label="Mais ações" style="min-height:32px;min-width:32px;padding:0.2rem 0.45rem;">⋮</summary>
                                   <div class="kebab-dropdown">
                                     <button type="button" class="kebab-item btn-editar-despesa" data-id="${d.id}">Editar</button>
                                     ${d.comprovante_url ? `<a href="${escHtml(d.comprovante_url)}" target="_blank" rel="noopener" class="kebab-item" style="text-decoration:none;">Ver comprovante</a>` : ''}
@@ -356,7 +356,7 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                 <th>Recebido</th>
                 <th>Saldo</th>
                 <th>Status</th>
-                <th>Ações</th>
+                <th style="text-align:right;">Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -387,10 +387,10 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                             <td class="valor-moeda">${formatarBRL(saldo)}</td>
                             <td><span class="${badgeStatus(stUpper)}">${escHtml(LABELS_STATUS[stUpper] || stUpper)}</span></td>
                             <td>
-                              <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:nowrap;">
-                                ${!quitado ? `<button type="button" class="btn btn-sm btn-primario btn-baixa-receber" data-idx="${idx}">Dar baixa</button>` : ''}
+                              <div style="display:flex;gap:0.4rem;align-items:center;justify-content:flex-end;flex-wrap:nowrap;">
+                                ${!quitado ? `<button type="button" class="btn btn-sm btn-primario btn-baixa-receber" data-idx="${idx}" style="min-height:32px;padding:0.25rem 0.65rem;font-size:0.82rem;">Dar baixa</button>` : ''}
                                 <details class="kebab-menu">
-                                  <summary aria-label="Mais ações">⋯</summary>
+                                  <summary aria-label="Mais ações" style="min-height:32px;min-width:32px;padding:0.2rem 0.45rem;">⋮</summary>
                                   <div class="kebab-dropdown">
                                     <button type="button" class="kebab-item btn-editar-receber" data-idx="${idx}">Editar</button>
                                     ${c.comprovante_url ? `<a href="${escHtml(c.comprovante_url)}" target="_blank" rel="noopener" class="kebab-item" style="text-decoration:none;">Ver comprovante</a>` : ''}
