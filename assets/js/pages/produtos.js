@@ -557,7 +557,7 @@ export function renderProdutosPage(container, appState) {
           }
 
           <div style="display:flex;justify-content:space-between;align-items:center;padding-block-start:0.85rem;border-block-start:1px solid var(--borda);">
-            <strong style="font-size:1.2rem;">Total: ${formatarBRL(total)}</strong>
+            <strong id="mv-tot" style="font-size:1.2rem;">Total: ${formatarBRL(total)}</strong>
             <div style="display:flex;gap:0.5rem;">
               <button type="button" id="mv-cancelar" class="btn btn-secundario">Cancelar</button>
               <button type="submit" class="btn btn-primario">Salvar venda</button>
@@ -589,13 +589,18 @@ export function renderProdutosPage(container, appState) {
           renderM();
         };
       });
+      function atualizarTotalVendaDOM() {
+        const { total: t } = calc();
+        const el = dlg.querySelector('#mv-tot');
+        if (el) el.textContent = `Total: ${formatarBRL(t)}`;
+      }
       dlg.querySelectorAll('[data-mvi-cod]').forEach((i) => { i.oninput = (e) => { itensVenda[Number(i.dataset.mviCod)].codigo = e.target.value; }; });
       dlg.querySelectorAll('[data-mvi-desc]').forEach((i) => { i.oninput = (e) => { itensVenda[Number(i.dataset.mviDesc)].descricao = e.target.value; }; });
-      dlg.querySelectorAll('[data-mvi-qtd]').forEach((i) => { i.oninput = (e) => { itensVenda[Number(i.dataset.mviQtd)].quantidade = Math.max(1, Number(e.target.value || 1)); }; });
-      dlg.querySelectorAll('[data-mvi-val]').forEach((i) => { i.oninput = (e) => { itensVenda[Number(i.dataset.mviVal)].valor_reais = e.target.value; }; });
+      dlg.querySelectorAll('[data-mvi-qtd]').forEach((i) => { i.oninput = (e) => { itensVenda[Number(i.dataset.mviQtd)].quantidade = Math.max(1, Number(e.target.value || 1)); atualizarTotalVendaDOM(); }; });
+      dlg.querySelectorAll('[data-mvi-val]').forEach((i) => { i.oninput = (e) => { itensVenda[Number(i.dataset.mviVal)].valor_reais = e.target.value; atualizarTotalVendaDOM(); }; });
       dlg.querySelectorAll('[data-mvi-del]').forEach((b) => { b.onclick = () => { itensVenda.splice(Number(b.dataset.mviDel), 1); renderM(); }; });
       dlg.querySelector('#mv-dt').onchange = (e) => { descTipo = e.target.value; renderM(); };
-      dlg.querySelector('#mv-dv')?.addEventListener('input', (e) => { descVal = e.target.value; });
+      dlg.querySelector('#mv-dv')?.addEventListener('input', (e) => { descVal = e.target.value; atualizarTotalVendaDOM(); });
       dlg.querySelector('#mv-pg-chk').onchange = (e) => { pagoAgora = e.target.checked; if (pagoAgora && !valorPagoReais) valorPagoReais = centavosParaReaisInput(total); renderM(); };
       dlg.querySelector('#mv-forma')?.addEventListener('change', (e) => { formaId = e.target.value; });
       dlg.querySelector('#mv-conta')?.addEventListener('change', (e) => { contaId = e.target.value; });

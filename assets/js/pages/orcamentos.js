@@ -741,8 +741,8 @@ export function renderOrcamentosPage(container, appState, helpers) {
 
           <div style="display:flex;justify-content:space-between;align-items:center;padding:0.9rem 1rem;border-radius:10px;background:var(--verde-profundo);color:#fff;">
             <div>
-              <div style="font-size:0.8rem;opacity:0.85;">Subtotal: ${formatarBRL(sub)} ${desc > 0 ? `• Desconto: -${formatarBRL(desc)}` : ''}</div>
-              <div style="font-size:1.25rem;font-weight:700;">Total: ${formatarBRL(total)}</div>
+              <div id="m-orc-sub" style="font-size:0.8rem;opacity:0.85;">Subtotal: ${formatarBRL(sub)} ${desc > 0 ? `• Desconto: -${formatarBRL(desc)}` : ''}</div>
+              <div id="m-orc-tot" style="font-size:1.25rem;font-weight:700;">Total: ${formatarBRL(total)}</div>
             </div>
             <div style="display:flex;gap:0.5rem;">
               <button type="button" id="m-orc-cancelar" class="btn btn-secundario">Cancelar</button>
@@ -784,6 +784,14 @@ export function renderOrcamentosPage(container, appState, helpers) {
         }
       };
 
+      function atualizarTotaisDOM() {
+        const { sub: s, desc: d, total: t } = calcularTotais();
+        const elSub = dlg.querySelector('#m-orc-sub');
+        const elTot = dlg.querySelector('#m-orc-tot');
+        if (elSub) elSub.textContent = `Subtotal: ${formatarBRL(s)}${d > 0 ? ` • Desconto: -${formatarBRL(d)}` : ''}`;
+        if (elTot) elTot.textContent = `Total: ${formatarBRL(t)}`;
+      }
+
       if (temPp) {
         dlg.querySelector('#m-pp-avulsa').onclick = () => {
           pecasProntas.push({ produto_id: null, codigo: `AV-${String(pecasProntas.length + 1).padStart(2, '0')}`, tipo_peca_nome: 'Vestido', descricao: '', tamanho: 'Único', quantidade: 1, valor_reais: '' });
@@ -812,8 +820,8 @@ export function renderOrcamentosPage(container, appState, helpers) {
             renderModal();
           };
         });
-        dlg.querySelectorAll('[data-pp-qtd]').forEach((i) => { i.oninput = (e) => { pecasProntas[Number(i.dataset.ppQtd)].quantidade = Math.max(1, Number(e.target.value || 1)); }; });
-        dlg.querySelectorAll('[data-pp-val]').forEach((i) => { i.oninput = (e) => { pecasProntas[Number(i.dataset.ppVal)].valor_reais = e.target.value; }; });
+        dlg.querySelectorAll('[data-pp-qtd]').forEach((i) => { i.oninput = (e) => { pecasProntas[Number(i.dataset.ppQtd)].quantidade = Math.max(1, Number(e.target.value || 1)); atualizarTotaisDOM(); }; });
+        dlg.querySelectorAll('[data-pp-val]').forEach((i) => { i.oninput = (e) => { pecasProntas[Number(i.dataset.ppVal)].valor_reais = e.target.value; atualizarTotaisDOM(); }; });
         dlg.querySelectorAll('[data-pp-cod]').forEach((i) => { i.oninput = (e) => { pecasProntas[Number(i.dataset.ppCod)].codigo = e.target.value; }; });
         dlg.querySelectorAll('[data-pp-tipo]').forEach((i) => { i.oninput = (e) => { pecasProntas[Number(i.dataset.ppTipo)].tipo_peca_nome = e.target.value; }; });
         dlg.querySelectorAll('[data-pp-desc]').forEach((i) => { i.oninput = (e) => { pecasProntas[Number(i.dataset.ppDesc)].descricao = e.target.value; }; });
@@ -823,13 +831,13 @@ export function renderOrcamentosPage(container, appState, helpers) {
 
       dlg.querySelectorAll('[data-it-peca]').forEach((i) => { i.oninput = (e) => { itens[Number(i.dataset.itPeca)].tipo_peca = e.target.value; }; });
       dlg.querySelectorAll('[data-it-desc]').forEach((i) => { i.oninput = (e) => { itens[Number(i.dataset.itDesc)].descricao = e.target.value; }; });
-      dlg.querySelectorAll('[data-it-val]').forEach((i) => { i.oninput = (e) => { itens[Number(i.dataset.itVal)].valor_reais = e.target.value; }; });
-      dlg.querySelectorAll('[data-it-qtd]').forEach((i) => { i.oninput = (e) => { itens[Number(i.dataset.itQtd)].quantidade = Math.max(1, Number(e.target.value || 1)); }; });
+      dlg.querySelectorAll('[data-it-val]').forEach((i) => { i.oninput = (e) => { itens[Number(i.dataset.itVal)].valor_reais = e.target.value; atualizarTotaisDOM(); }; });
+      dlg.querySelectorAll('[data-it-qtd]').forEach((i) => { i.oninput = (e) => { itens[Number(i.dataset.itQtd)].quantidade = Math.max(1, Number(e.target.value || 1)); atualizarTotaisDOM(); }; });
       dlg.querySelectorAll('[data-it-del]').forEach((b) => { b.onclick = () => { itens.splice(Number(b.dataset.itDel), 1); renderModal(); }; });
       dlg.querySelector('#m-orc-add-it').onclick = () => { itens.push({ tipo_peca: 'Calça', descricao: '', quantidade: 1, valor_reais: '', status_item: 'PENDENTE', responsavel_id: null }); renderModal(); };
 
       dlg.querySelector('#m-orc-desc-tipo').onchange = (e) => { form.desconto_tipo = e.target.value; renderModal(); };
-      dlg.querySelector('#m-orc-desc-inp')?.addEventListener('input', (e) => { form.desconto_input = e.target.value; });
+      dlg.querySelector('#m-orc-desc-inp')?.addEventListener('input', (e) => { form.desconto_input = e.target.value; atualizarTotaisDOM(); });
       dlg.querySelector('#m-orc-sinal').oninput = (e) => { form.sinal_reais = e.target.value; };
       dlg.querySelector('#m-orc-obs-cli').oninput = (e) => { form.observacoes_cliente = e.target.value; };
       dlg.querySelector('#m-orc-obs-int').oninput = (e) => { form.observacoes_internas = e.target.value; };
