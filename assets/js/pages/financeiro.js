@@ -270,11 +270,17 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                             <td class="valor-moeda">${formatarBRL(d.valor_ja_pago_centavos ?? d.valor_pago_centavos ?? 0)}</td>
                             <td><span class="${badgeStatus(stExib)}">${escHtml(LABELS_STATUS[stExib] || stExib)}</span></td>
                             <td>
-                              <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                              <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:nowrap;">
                                 ${podeBaixa ? `<button type="button" class="btn btn-sm btn-primario btn-baixa-despesa" data-id="${d.id}">Dar baixa</button>` : ''}
-                                <button type="button" class="btn btn-sm btn-secundario btn-editar-despesa" data-id="${d.id}">Editar</button>
-                                ${d.comprovante_url ? `<a href="${escHtml(d.comprovante_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-secundario">Comprovante</a>` : ''}
-                                ${podeEstornar ? `<button type="button" class="btn btn-sm btn-perigo btn-estornar-despesa" data-id="${d.id}">Estornar</button>` : ''}
+                                <details class="kebab-menu">
+                                  <summary aria-label="Mais ações">⋯</summary>
+                                  <div class="kebab-dropdown">
+                                    <button type="button" class="kebab-item btn-editar-despesa" data-id="${d.id}">Editar</button>
+                                    ${d.comprovante_url ? `<a href="${escHtml(d.comprovante_url)}" target="_blank" rel="noopener" class="kebab-item" style="text-decoration:none;">Ver comprovante</a>` : ''}
+                                    <button type="button" class="kebab-item btn-comp-despesa" data-id="${d.id}">${d.comprovante_url ? 'Trocar comprovante' : 'Anexar comprovante'}</button>
+                                    ${podeEstornar ? `<button type="button" class="kebab-item kebab-item-perigo btn-estornar-despesa" data-id="${d.id}">Estornar</button>` : ''}
+                                  </div>
+                                </details>
                               </div>
                             </td>
                           </tr>
@@ -381,11 +387,18 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                             <td class="valor-moeda">${formatarBRL(saldo)}</td>
                             <td><span class="${badgeStatus(stUpper)}">${escHtml(LABELS_STATUS[stUpper] || stUpper)}</span></td>
                             <td>
-                              ${
-                                !quitado
-                                  ? `<button type="button" class="btn btn-sm btn-primario btn-baixa-receber" data-idx="${idx}">Dar baixa</button>`
-                                  : '<span style="font-size:0.84rem;color:var(--texto-secundario);">Quitado</span>'
-                              }
+                              <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:nowrap;">
+                                ${!quitado ? `<button type="button" class="btn btn-sm btn-primario btn-baixa-receber" data-idx="${idx}">Dar baixa</button>` : ''}
+                                <details class="kebab-menu">
+                                  <summary aria-label="Mais ações">⋯</summary>
+                                  <div class="kebab-dropdown">
+                                    <button type="button" class="kebab-item btn-editar-receber" data-idx="${idx}">Editar</button>
+                                    ${c.comprovante_url ? `<a href="${escHtml(c.comprovante_url)}" target="_blank" rel="noopener" class="kebab-item" style="text-decoration:none;">Ver comprovante</a>` : ''}
+                                    ${c.ultimo_pagamento_id ? `<button type="button" class="kebab-item btn-comp-receber" data-idx="${idx}">${c.comprovante_url ? 'Trocar comprovante' : 'Anexar comprovante'}</button>` : ''}
+                                    ${c.ultimo_pagamento_id ? `<button type="button" class="kebab-item kebab-item-perigo btn-estornar-receber" data-idx="${idx}">Estornar</button>` : ''}
+                                  </div>
+                                </details>
+                              </div>
                             </td>
                           </tr>
                         `;
@@ -1088,6 +1101,111 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
         const conta = state.contasAReceber[Number(btn.dataset.idx)];
         if (conta) abrirModalBaixaReceber(conta);
       };
+    });
+
+    function selecionarArquivoComprovante(onLoaded) {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = 'image/*,application/pdf';
+      inp.onchange = async () => {
+        const f = inp.files?.[0];
+        if (!f) return;
+        const url = await lerArquivoComoDataUrl(f);
+        await onLoaded(url, f.name);
+      };
+      inp.click();
+    }
+
+    container.querySelectorAll('.btn-comp-despesa').forEach((btn) => {
+      btn.onclick = () => {
+        selecionarArquivoComprovante(async (url, nome) => {
+          try {
+            await apiFetch(`/api/financeiro/despesas/${btn.dataset.id}/comprovante`, {
+              method: 'PATCH',
+              body: JSON.stringify({ comprovante_url: url, comprovante_nome: nome }),
+            });
+            state.sucesso = 'Comprovante anexado.';
+            await carregarDados();
+          } catch (err) {
+            alert(err.message || 'Erro ao anexar comprovante.');
+          }
+        });
+      };
+    });
+
+    container.querySelectorAll('.btn-comp-receber').forEach((btn) => {
+      btn.onclick = () => {
+        const conta = state.contasAReceber[Number(btn.dataset.idx)];
+        if (!conta?.ultimo_pagamento_id) return;
+        selecionarArquivoComprovante(async (url, nome) => {
+          try {
+            await apiFetch(`/api/recebimentos/${conta.ultimo_pagamento_id}/comprovante`, {
+              method: 'PATCH',
+              body: JSON.stringify({ comprovante_url: url, comprovante_nome: nome }),
+            });
+            state.sucesso = 'Comprovante anexado.';
+            await carregarDados();
+          } catch (err) {
+            alert(err.message || 'Erro ao anexar comprovante.');
+          }
+        });
+      };
+    });
+
+    container.querySelectorAll('.btn-editar-receber').forEach((btn) => {
+      btn.onclick = async () => {
+        const conta = state.contasAReceber[Number(btn.dataset.idx)];
+        if (!conta) return;
+        if (conta.ultimo_pagamento_id) {
+          const pagAtual = conta.pagamentos_ativos?.[0];
+          const atual = (pagAtual?.data_baixa_iso || pagAtual?.data_baixa || hojeISO()).slice(0, 10);
+          const novaData = prompt('Nova data da baixa (AAAA-MM-DD):', atual);
+          if (!novaData) return;
+          try {
+            await apiFetch(`/api/recebimentos/${conta.ultimo_pagamento_id}/data-baixa`, {
+              method: 'PATCH',
+              body: JSON.stringify({ data_baixa: novaData }),
+            });
+            state.sucesso = 'Data do recebimento atualizada.';
+            await carregarDados();
+          } catch (err) {
+            alert(err.message || 'Erro ao atualizar data.');
+          }
+        } else if (conta.atendimento_id && helpers.navegarPara) {
+          helpers.navegarPara('ATENDIMENTOS', { atendimentoPreId: conta.atendimento_id });
+        } else {
+          alert('Dê baixa no recebimento primeiro para editar data ou comprovante.');
+        }
+      };
+    });
+
+    container.querySelectorAll('.btn-estornar-receber').forEach((btn) => {
+      btn.onclick = async () => {
+        const conta = state.contasAReceber[Number(btn.dataset.idx)];
+        if (!conta?.ultimo_pagamento_id) return;
+        const motivo = prompt('Motivo do estorno:');
+        if (!motivo) return;
+        try {
+          await apiFetch(`/api/recebimentos/${conta.ultimo_pagamento_id}/estornar`, {
+            method: 'POST',
+            body: JSON.stringify({ motivo }),
+          });
+          state.sucesso = 'Recebimento estornado.';
+          await carregarDados();
+        } catch (err) {
+          alert(err.message || 'Erro ao estornar recebimento.');
+        }
+      };
+    });
+
+    container.querySelectorAll('.kebab-menu').forEach((det) => {
+      det.addEventListener('toggle', () => {
+        if (det.open) {
+          container.querySelectorAll('.kebab-menu[open]').forEach((other) => {
+            if (other !== det) other.open = false;
+          });
+        }
+      });
     });
 
     container.querySelectorAll('.btn-excluir-conta').forEach((btn) => {
