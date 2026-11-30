@@ -204,11 +204,10 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
             <label style="font-size:0.84rem;">Status</label>
             <select id="pagar-status">
               <option value="TODOS" ${state.pagarStatus === 'TODOS' ? 'selected' : ''}>Todos</option>
-              <option value="PENDENTE" ${state.pagarStatus === 'PENDENTE' ? 'selected' : ''}>Pendente</option>
-              <option value="PAGO_PARCIAL" ${state.pagarStatus === 'PAGO_PARCIAL' ? 'selected' : ''}>Parcial</option>
+              <option value="PENDENTE" ${state.pagarStatus === 'PENDENTE' ? 'selected' : ''}>Pendente / Em aberto</option>
+              <option value="PARCIAL" ${state.pagarStatus === 'PARCIAL' ? 'selected' : ''}>Parcial</option>
               <option value="PAGO" ${state.pagarStatus === 'PAGO' ? 'selected' : ''}>Pago</option>
               <option value="ATRASADO" ${state.pagarStatus === 'ATRASADO' ? 'selected' : ''}>Atrasado</option>
-              <option value="CANCELADO" ${state.pagarStatus === 'CANCELADO' ? 'selected' : ''}>Cancelado</option>
             </select>
           </div>
           <div style="flex:1 1 160px;">
@@ -253,9 +252,9 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                   ? '<tr><td colspan="7" style="text-align:center;color:var(--texto-secundario);">Nenhuma conta a pagar encontrada.</td></tr>'
                   : state.despesas
                       .map((d) => {
-                        const st = String(d.status || '').toUpperCase();
-                        const podeBaixa = !['PAGO', 'CANCELADO', 'ESTORNADO'].includes(st);
-                        const podeEstornar = ['PAGO', 'PAGO_PARCIAL'].includes(st);
+                        const stExib = String(d.status_exibicao || d.status || '').toUpperCase();
+                        const podeBaixa = !['PAGO', 'CANCELADO', 'ESTORNADO'].includes(stExib);
+                        const podeEstornar = ['PAGO', 'PARCIAL', 'PAGO_PARCIAL'].includes(stExib);
                         return `
                           <tr>
                             <td>${formatarDataBR(d.data_vencimento)}</td>
@@ -269,7 +268,7 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                             </td>
                             <td class="valor-moeda">${formatarBRL(d.valor_total_centavos || 0)}</td>
                             <td class="valor-moeda">${formatarBRL(d.valor_ja_pago_centavos ?? d.valor_pago_centavos ?? 0)}</td>
-                            <td><span class="${badgeStatus(d.status)}">${escHtml(LABELS_STATUS[d.status] || d.status)}</span></td>
+                            <td><span class="${badgeStatus(stExib)}">${escHtml(LABELS_STATUS[stExib] || stExib)}</span></td>
                             <td>
                               <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
                                 ${podeBaixa ? `<button type="button" class="btn btn-sm btn-primario btn-baixa-despesa" data-id="${d.id}">Dar baixa</button>` : ''}
@@ -322,9 +321,10 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
             <label style="font-size:0.84rem;">Status</label>
             <select id="receber-status">
               <option value="TODOS" ${state.receberStatus === 'TODOS' ? 'selected' : ''}>Todos</option>
-              <option value="ABERTO" ${state.receberStatus === 'ABERTO' ? 'selected' : ''}>Em aberto</option>
-              <option value="VENCIDO" ${state.receberStatus === 'VENCIDO' ? 'selected' : ''}>Vencido</option>
-              <option value="QUITADO" ${state.receberStatus === 'QUITADO' ? 'selected' : ''}>Quitado</option>
+              <option value="PENDENTE" ${state.receberStatus === 'PENDENTE' ? 'selected' : ''}>Em aberto (Pendente/Parcial/Atrasado)</option>
+              <option value="PARCIAL" ${state.receberStatus === 'PARCIAL' ? 'selected' : ''}>Parcial</option>
+              <option value="ATRASADO" ${state.receberStatus === 'ATRASADO' ? 'selected' : ''}>Vencido / Atrasado</option>
+              <option value="PAGO" ${state.receberStatus === 'PAGO' ? 'selected' : ''}>Quitado / Pago</option>
             </select>
           </div>
           <div style="flex:0 1 150px;">
@@ -361,7 +361,7 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                       .map((c, idx) => {
                         const recebido = Number(c.valor_ja_pago_centavos ?? c.valor_recebido_centavos ?? 0);
                         const saldo = Math.max(0, Number(c.valor_saldo_centavos ?? ((c.valor_total_centavos || 0) - recebido)));
-                        const stUpper = String(c.status || '').toUpperCase();
+                        const stUpper = String(c.status_exibicao || c.status || '').toUpperCase();
                         const quitado = saldo <= 0 || ['PAGO', 'QUITADO', 'RECEBIDO'].includes(stUpper);
                         const clienteNome = c.atendimento_cliente_nome || c.venda_cliente_nome || c.cliente_nome || 'Cliente';
                         const origemTexto = c.atendimento_numero
@@ -379,7 +379,7 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                             <td class="valor-moeda">${formatarBRL(c.valor_total_centavos || 0)}</td>
                             <td class="valor-moeda" style="color:var(--cor-sucesso);">${formatarBRL(recebido)}</td>
                             <td class="valor-moeda">${formatarBRL(saldo)}</td>
-                            <td><span class="${badgeStatus(c.status)}">${escHtml(LABELS_STATUS[c.status] || c.status)}</span></td>
+                            <td><span class="${badgeStatus(stUpper)}">${escHtml(LABELS_STATUS[stUpper] || stUpper)}</span></td>
                             <td>
                               ${
                                 !quitado
@@ -1025,12 +1025,22 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
       carregarDados();
     });
 
+    container.querySelector('#pagar-status')?.addEventListener('change', (e) => {
+      state.pagarStatus = e.target.value;
+      carregarDados();
+    });
+
     container.querySelector('#form-filtro-receber')?.addEventListener('submit', (e) => {
       e.preventDefault();
       state.receberBusca = container.querySelector('#receber-busca').value;
       state.receberStatus = container.querySelector('#receber-status').value;
       state.receberDataInicio = container.querySelector('#receber-inicio').value;
       state.receberDataFim = container.querySelector('#receber-fim').value;
+      carregarDados();
+    });
+
+    container.querySelector('#receber-status')?.addEventListener('change', (e) => {
+      state.receberStatus = e.target.value;
       carregarDados();
     });
 
