@@ -1,0 +1,4 @@
+.env
+storage/produtos_uploads/*
+!storage/produtos_uploads/.gitkeep
+*.log

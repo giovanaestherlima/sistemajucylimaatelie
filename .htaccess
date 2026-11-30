@@ -1,0 +1,24 @@
+Options -Indexes
+RewriteEngine On
+
+# Repassar header Authorization para o PHP em hospedagens compartilhadas (CGI/FastCGI/cPanel)
+RewriteCond %{HTTP:Authorization} ^(.*)
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
+
+# Bloquear acesso direto via HTTP a arquivos internos e de configuração
+<FilesMatch "^\.(env|htaccess|git)">
+  Require all denied
+</FilesMatch>
+RewriteRule ^(config|db|services|utils|tests)/ - [F,L]
+RewriteRule \.(sql|md)$ - [F,L]
+
+# Rotear todas as chamadas /api/* para o front-controller PHP
+RewriteRule ^api(/.*)?$ api/index.php [QSA,L]
+
+# Se o arquivo ou diretório existir (JS, CSS, assets do frontend), servir diretamente
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Fallback SPA (React/Vite) para todas as demais rotas
+RewriteRule ^ index.html [L]
