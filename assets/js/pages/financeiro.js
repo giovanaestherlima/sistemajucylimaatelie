@@ -10,81 +10,90 @@ import {
   gerarChaveIdempotencia,
 } from '../api.js';
 
-const LABELS_STATUS_FINANCEIRO = {
+const LABELS_STATUS = {
   PENDENTE: 'Pendente',
   PAGO_PARCIAL: 'Parcial',
   PAGO: 'Pago',
   ATRASADO: 'Atrasado',
   CANCELADO: 'Cancelado',
   ESTORNADO: 'Estornado',
-  ABERTO: 'Aberto',
+  ABERTO: 'Em aberto',
   QUITADO: 'Quitado',
   VENCIDO: 'Vencido',
   RECEBIDO: 'Recebido',
 };
 
-function badgeStatusFinanceiro(status) {
+const LABELS_TIPO_CONTA = {
+  CAIXA_FISICO: 'Caixa físico',
+  CARTEIRA_PIX: 'PIX / Digital',
+  CONTA_CORRENTE: 'Conta bancária',
+  CONTA_BANCARIA: 'Conta bancária',
+  MAQUININHA: 'Maquininha',
+  MAQUININHA_CARTAO: 'Maquininha',
+};
+
+function badgeStatus(status) {
   const s = String(status || '').toUpperCase();
-  if (['PAGO', 'QUITADO', 'RECEBIDO'].includes(s)) return 'badge badge-success';
-  if (['ATRASADO', 'VENCIDO', 'CANCELADO', 'ESTORNADO'].includes(s)) return 'badge badge-danger';
-  if (['PAGO_PARCIAL'].includes(s)) return 'badge badge-warning';
-  return 'badge badge-info';
+  if (['PAGO', 'QUITADO', 'RECEBIDO'].includes(s)) return 'badge badge-pronto';
+  if (['ATRASADO', 'VENCIDO', 'CANCELADO', 'ESTORNADO'].includes(s)) return 'badge badge-cancelado';
+  if (['PAGO_PARCIAL'].includes(s)) return 'badge badge-orcamento';
+  return 'badge badge-aprovado';
 }
 
 export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESAS', helpers = {}) {
+  const isCaixa = modoInicial === 'CAIXA';
+
   const state = {
-    modo: modoInicial === 'CAIXA' ? 'CAIXA' : 'DESPESAS', // 'DESPESAS' | 'RECEBER' | 'CAIXA'
-    subTab: modoInicial === 'CAIXA' ? 'CAIXA' : 'PAGAR', // 'PAGAR' | 'RECEBER' | 'CAIXA'
+    subTab: isCaixa ? 'CAIXA' : 'PAGAR',
     // Filtros Contas a Pagar
     pagarBusca: '',
-    pagarStatus: '',
+    pagarStatus: 'TODOS',
     pagarCategoriaId: '',
     pagarDataInicio: '',
     pagarDataFim: '',
     // Filtros Contas a Receber
     receberBusca: '',
-    receberStatus: '',
+    receberStatus: 'TODOS',
     receberDataInicio: '',
     receberDataFim: '',
     // Filtros Caixa
     caixaDataInicio: '',
     caixaDataFim: '',
     caixaContaId: '',
-    // Dados carregados
+    // Dados
     despesas: [],
     resumoPagar: {},
     contasAReceber: [],
     resumoReceber: {},
     resumoCaixa: {},
     contas: [],
+    movimentosCaixa: [],
     formasPagamento: [],
     categorias: [],
     credores: [],
     funcionarios: [],
     carregando: false,
-    erro: '',
-    sucesso: '',
+    erro: null,
+    sucesso: null,
   };
 
   async function carregarAuxiliares() {
+    state.contas = appState.catalogos?.contas_financeiras || state.contas || [];
+    state.formasPagamento = appState.catalogos?.formas_pagamento || state.formasPagamento || [];
+    state.categorias = appState.catalogos?.categorias_financeiras || appState.catalogos?.categorias || state.categorias || [];
+    state.funcionarios = appState.catalogos?.funcionarios || state.funcionarios || [];
+    state.credores = appState.catalogos?.credores || state.credores || [];
     try {
-      const [auxRes, credRes] = await Promise.all([
-        apiFetch('/financeiro/auxiliares').catch(() => ({})),
-        apiFetch('/credores').catch(() => ({ credores: [] })),
-      ]);
-      state.contas = auxRes.contas || state.contas || [];
-      state.formasPagamento = auxRes.formas_pagamento || state.formasPagamento || [];
-      state.categorias = auxRes.categorias || state.categorias || [];
-      state.funcionarios = auxRes.funcionarios || state.funcionarios || [];
-      state.credores = credRes.credores || auxRes.credores || [];
+      const credores = await apiFetch('/api/credores');
+      if (Array.isArray(credores)) state.credores = credores;
     } catch {
-      // Ignora erro auxiliar
+      // mantém catálogos da sessão
     }
   }
 
   async function carregarDados() {
     state.carregando = true;
-    state.erro = '';
+    state.erro = null;
     render();
     try {
       await carregarAuxiliares();
@@ -92,20 +101,22 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
       if (state.subTab === 'PAGAR') {
         const qs = new URLSearchParams();
         if (state.pagarBusca.trim()) qs.set('busca', state.pagarBusca.trim());
-        if (state.pagarStatus) qs.set('status', state.pagarStatus);
+        if (state.pagarStatus && state.pagarStatus !== 'TODOS') qs.set('status', state.pagarStatus);
         if (state.pagarCategoriaId) qs.set('categoria_id', state.pagarCategoriaId);
         if (state.pagarDataInicio) qs.set('data_inicio', state.pagarDataInicio);
         if (state.pagarDataFim) qs.set('data_fim', state.pagarDataFim);
-        const data = await apiFetch(`/financeiro/despesas?${qs.toString()}`);
+        const query = qs.toString();
+        const data = await apiFetch(`/api/financeiro/despesas${query ? `?${query}` : ''}`);
         state.despesas = data.despesas || [];
         state.resumoPagar = data.resumo || {};
       } else if (state.subTab === 'RECEBER') {
         const qs = new URLSearchParams();
         if (state.receberBusca.trim()) qs.set('busca', state.receberBusca.trim());
-        if (state.receberStatus) qs.set('status', state.receberStatus);
+        if (state.receberStatus && state.receberStatus !== 'TODOS') qs.set('status', state.receberStatus);
         if (state.receberDataInicio) qs.set('data_inicio', state.receberDataInicio);
         if (state.receberDataFim) qs.set('data_fim', state.receberDataFim);
-        const data = await apiFetch(`/financeiro/contas-a-receber?${qs.toString()}`);
+        const query = qs.toString();
+        const data = await apiFetch(`/api/financeiro/contas-a-receber${query ? `?${query}` : ''}`);
         state.contasAReceber = data.contas_a_receber || [];
         state.resumoReceber = data.resumo || {};
       } else {
@@ -113,7 +124,8 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
         if (state.caixaDataInicio) qs.set('data_inicio', state.caixaDataInicio);
         if (state.caixaDataFim) qs.set('data_fim', state.caixaDataFim);
         if (state.caixaContaId) qs.set('conta_id', state.caixaContaId);
-        const data = await apiFetch(`/financeiro/resumo?${qs.toString()}`);
+        const query = qs.toString();
+        const data = await apiFetch(`/api/financeiro/resumo${query ? `?${query}` : ''}`);
         state.resumoCaixa = data.resumo || {};
         state.contas = data.contas || state.contas || [];
         state.movimentosCaixa = data.movimentos_caixa || [];
@@ -126,71 +138,72 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
     }
   }
 
-  function renderTabsHeader() {
-    if (state.modo === 'CAIXA') {
+  function renderHeader() {
+    if (isCaixa) {
       return `
-        <div class="page-header">
+        <header style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;margin-block-end:1.25rem;">
           <div>
-            <h2>Caixa e Contas</h2>
-            <p class="subtitle">Saldos em tempo real, movimentações, sangria, suprimento e transferências</p>
+            <h1 style="margin:0;font-size:1.75rem;">Caixa</h1>
+            <p style="margin:0.2rem 0 0;color:var(--texto-secundario);font-size:0.92rem;">
+              Saldos em tempo real, movimentações, sangria, suprimento e transferências
+            </p>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn btn-secondary" id="btn-nova-conta">Nova conta</button>
-            <button type="button" class="btn btn-primary" id="btn-novo-movimento">Registrar movimento</button>
+          <div style="display:flex;gap:0.65rem;flex-wrap:wrap;">
+            <button type="button" id="btn-nova-conta" class="btn btn-secundario">Nova conta</button>
+            <button type="button" id="btn-novo-movimento" class="btn btn-primario">Registrar movimento</button>
           </div>
-        </div>
+        </header>
       `;
     }
 
     return `
-      <div class="page-header">
-        <div>
-          <h2>Financeiro</h2>
-          <p class="subtitle">Controle de contas a pagar e contas a receber do ateliê</p>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <div class="tabs-pill">
-            <button type="button" class="tab-btn ${state.subTab === 'PAGAR' ? 'active' : ''}" data-tab="PAGAR">Contas a pagar</button>
-            <button type="button" class="tab-btn ${state.subTab === 'RECEBER' ? 'active' : ''}" data-tab="RECEBER">Contas a receber</button>
+      <header style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;margin-block-end:1.25rem;">
+        <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+          <h1 style="margin:0;font-size:1.75rem;">Financeiro</h1>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm ${state.subTab === 'PAGAR' ? 'btn-primario' : 'btn-secundario'}" data-tab="PAGAR">Contas a pagar</button>
+            <button type="button" class="btn btn-sm ${state.subTab === 'RECEBER' ? 'btn-primario' : 'btn-secundario'}" data-tab="RECEBER">Contas a receber</button>
           </div>
-          ${state.subTab === 'PAGAR' ? '<button type="button" class="btn btn-primary" id="btn-nova-despesa">Nova conta a pagar</button>' : ''}
         </div>
-      </div>
+        <div>
+          ${state.subTab === 'PAGAR' ? '<button type="button" id="btn-nova-despesa" class="btn btn-primario">Nova conta a pagar</button>' : ''}
+        </div>
+      </header>
     `;
   }
 
   function renderPagar() {
     const r = state.resumoPagar || {};
     return `
-      <div class="kpi-grid" style="margin-bottom:16px">
-        <div class="kpi-card">
-          <span class="kpi-label">Total previsto</span>
-          <strong class="kpi-value">${formatarBRL(r.total_previsto_centavos || 0)}</strong>
+      <div class="grid-4" style="margin-block-end:1.25rem;">
+        <div class="card">
+          <div style="font-size:0.84rem;color:var(--texto-secundario);font-weight:600;">Total previsto</div>
+          <div class="valor-moeda" style="font-size:1.35rem;margin-block-start:0.25rem;">${formatarBRL(r.total_previsto_centavos || 0)}</div>
         </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Total pago</span>
-          <strong class="kpi-value text-success">${formatarBRL(r.total_pago_centavos || 0)}</strong>
+        <div class="card">
+          <div style="font-size:0.84rem;color:var(--texto-secundario);font-weight:600;">Total pago</div>
+          <div class="valor-moeda" style="font-size:1.35rem;color:var(--cor-sucesso);margin-block-start:0.25rem;">${formatarBRL(r.total_pago_centavos || 0)}</div>
         </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Pendente</span>
-          <strong class="kpi-value text-warning">${formatarBRL(r.total_pendente_centavos || 0)}</strong>
+        <div class="card">
+          <div style="font-size:0.84rem;color:var(--texto-secundario);font-weight:600;">Pendente</div>
+          <div class="valor-moeda" style="font-size:1.35rem;color:var(--cor-alerta);margin-block-start:0.25rem;">${formatarBRL(r.total_pendente_centavos || 0)}</div>
         </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Atrasado</span>
-          <strong class="kpi-value text-danger">${formatarBRL(r.total_atrasado_centavos || 0)}</strong>
+        <div class="card">
+          <div style="font-size:0.84rem;color:var(--texto-secundario);font-weight:600;">Atrasado</div>
+          <div class="valor-moeda" style="font-size:1.35rem;color:var(--cor-perigo);margin-block-start:0.25rem;">${formatarBRL(r.total_atrasado_centavos || 0)}</div>
         </div>
       </div>
 
-      <div class="card" style="margin-bottom:16px">
-        <div class="filters-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
-          <div class="form-group" style="flex:2;min-width:180px">
-            <label>Buscar</label>
-            <input type="text" id="pagar-busca" class="form-control" placeholder="Descrição ou credor..." value="${escHtml(state.pagarBusca)}" />
+      <div class="card" style="margin-block-end:1.25rem;">
+        <form id="form-filtro-pagar" style="display:flex;gap:0.75rem;flex-wrap:wrap;align-items:flex-end;">
+          <div style="flex:2 1 200px;">
+            <label style="font-size:0.84rem;">Buscar</label>
+            <input type="search" id="pagar-busca" placeholder="Descrição ou credor..." value="${escHtml(state.pagarBusca)}" />
           </div>
-          <div class="form-group" style="min-width:140px">
-            <label>Status</label>
-            <select id="pagar-status" class="form-control">
-              <option value="">Todos</option>
+          <div style="flex:1 1 150px;">
+            <label style="font-size:0.84rem;">Status</label>
+            <select id="pagar-status">
+              <option value="TODOS" ${state.pagarStatus === 'TODOS' ? 'selected' : ''}>Todos</option>
               <option value="PENDENTE" ${state.pagarStatus === 'PENDENTE' ? 'selected' : ''}>Pendente</option>
               <option value="PAGO_PARCIAL" ${state.pagarStatus === 'PAGO_PARCIAL' ? 'selected' : ''}>Parcial</option>
               <option value="PAGO" ${state.pagarStatus === 'PAGO' ? 'selected' : ''}>Pago</option>
@@ -198,9 +211,9 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
               <option value="CANCELADO" ${state.pagarStatus === 'CANCELADO' ? 'selected' : ''}>Cancelado</option>
             </select>
           </div>
-          <div class="form-group" style="min-width:150px">
-            <label>Categoria</label>
-            <select id="pagar-categoria" class="form-control">
+          <div style="flex:1 1 160px;">
+            <label style="font-size:0.84rem;">Categoria</label>
+            <select id="pagar-categoria">
               <option value="">Todas</option>
               ${state.categorias
                 .filter((c) => !c.tipo || c.tipo === 'DESPESA')
@@ -208,21 +221,21 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                 .join('')}
             </select>
           </div>
-          <div class="form-group" style="min-width:130px">
-            <label>De</label>
-            <input type="date" id="pagar-inicio" class="form-control" value="${escHtml(state.pagarDataInicio)}" />
+          <div style="flex:0 1 150px;">
+            <label style="font-size:0.84rem;">De</label>
+            <input type="date" id="pagar-inicio" value="${escHtml(state.pagarDataInicio)}" />
           </div>
-          <div class="form-group" style="min-width:130px">
-            <label>Até</label>
-            <input type="date" id="pagar-fim" class="form-control" value="${escHtml(state.pagarDataFim)}" />
+          <div style="flex:0 1 150px;">
+            <label style="font-size:0.84rem;">Até</label>
+            <input type="date" id="pagar-fim" value="${escHtml(state.pagarDataFim)}" />
           </div>
-          <button type="button" class="btn btn-secondary" id="btn-filtrar-pagar">Filtrar</button>
-        </div>
+          <button type="submit" class="btn btn-primario btn-sm">Filtrar</button>
+        </form>
       </div>
 
       <div class="card">
-        <div class="table-responsive">
-          <table class="table">
+        <div class="table-wrap">
+          <table>
             <thead>
               <tr>
                 <th>Vencimento</th>
@@ -237,31 +250,32 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
             <tbody>
               ${
                 state.despesas.length === 0
-                  ? '<tr><td colspan="7" class="text-center text-muted">Nenhuma conta a pagar encontrada.</td></tr>'
+                  ? '<tr><td colspan="7" style="text-align:center;color:var(--texto-secundario);">Nenhuma conta a pagar encontrada.</td></tr>'
                   : state.despesas
                       .map((d) => {
-                        const podeBaixa = !['PAGO', 'CANCELADO', 'ESTORNADO'].includes(String(d.status || '').toUpperCase());
-                        const podeEstornar = ['PAGO', 'PAGO_PARCIAL'].includes(String(d.status || '').toUpperCase());
+                        const st = String(d.status || '').toUpperCase();
+                        const podeBaixa = !['PAGO', 'CANCELADO', 'ESTORNADO'].includes(st);
+                        const podeEstornar = ['PAGO', 'PAGO_PARCIAL'].includes(st);
                         return `
                           <tr>
                             <td>${formatarDataBR(d.data_vencimento)}</td>
                             <td>
                               <strong>${escHtml(d.descricao)}</strong>
-                              ${d.parcela_numero ? `<div class="text-muted" style="font-size:12px">Parcela ${d.parcela_numero}/${d.total_parcelas || d.parcela_numero}</div>` : ''}
+                              ${d.parcela_numero ? `<div style="font-size:0.8rem;color:var(--texto-secundario);">Parcela ${d.parcela_numero}/${d.total_parcelas || d.parcela_numero}</div>` : ''}
                             </td>
                             <td>
                               <div>${escHtml(d.credor_nome || d.beneficiario_nome || '—')}</div>
-                              <div class="text-muted" style="font-size:12px">${escHtml(d.categoria_nome || 'Sem categoria')}</div>
+                              <div style="font-size:0.8rem;color:var(--texto-secundario);">${escHtml(d.categoria_nome || 'Sem categoria')}</div>
                             </td>
-                            <td><strong>${formatarBRL(d.valor_total_centavos || 0)}</strong></td>
-                            <td>${formatarBRL(d.valor_pago_centavos || 0)}</td>
-                            <td><span class="${badgeStatusFinanceiro(d.status)}">${escHtml(LABELS_STATUS_FINANCEIRO[d.status] || d.status)}</span></td>
+                            <td class="valor-moeda">${formatarBRL(d.valor_total_centavos || 0)}</td>
+                            <td class="valor-moeda">${formatarBRL(d.valor_ja_pago_centavos ?? d.valor_pago_centavos ?? 0)}</td>
+                            <td><span class="${badgeStatus(d.status)}">${escHtml(LABELS_STATUS[d.status] || d.status)}</span></td>
                             <td>
-                              <div style="display:flex;gap:6px;flex-wrap:wrap">
-                                ${podeBaixa ? `<button type="button" class="btn btn-sm btn-primary btn-baixa-despesa" data-id="${d.id}">Dar baixa</button>` : ''}
-                                <button type="button" class="btn btn-sm btn-secondary btn-editar-despesa" data-id="${d.id}">Editar</button>
-                                ${d.comprovante_url ? `<a href="${escHtml(d.comprovante_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary">Comprovante</a>` : ''}
-                                ${podeEstornar ? `<button type="button" class="btn btn-sm btn-danger btn-estornar-despesa" data-id="${d.id}">Estornar</button>` : ''}
+                              <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                                ${podeBaixa ? `<button type="button" class="btn btn-sm btn-primario btn-baixa-despesa" data-id="${d.id}">Dar baixa</button>` : ''}
+                                <button type="button" class="btn btn-sm btn-secundario btn-editar-despesa" data-id="${d.id}">Editar</button>
+                                ${d.comprovante_url ? `<a href="${escHtml(d.comprovante_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-secundario">Comprovante</a>` : ''}
+                                ${podeEstornar ? `<button type="button" class="btn btn-sm btn-perigo btn-estornar-despesa" data-id="${d.id}">Estornar</button>` : ''}
                               </div>
                             </td>
                           </tr>
@@ -279,55 +293,55 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
   function renderReceber() {
     const r = state.resumoReceber || {};
     return `
-      <div class="kpi-grid" style="margin-bottom:16px">
-        <div class="kpi-card">
-          <span class="kpi-label">Total previsto</span>
-          <strong class="kpi-value">${formatarBRL(r.total_previsto_centavos || 0)}</strong>
+      <div class="grid-4" style="margin-block-end:1.25rem;">
+        <div class="card">
+          <div style="font-size:0.84rem;color:var(--texto-secundario);font-weight:600;">Total previsto</div>
+          <div class="valor-moeda" style="font-size:1.35rem;margin-block-start:0.25rem;">${formatarBRL(r.total_previsto_centavos || 0)}</div>
         </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Recebido</span>
-          <strong class="kpi-value text-success">${formatarBRL(r.total_recebido_centavos || 0)}</strong>
+        <div class="card">
+          <div style="font-size:0.84rem;color:var(--texto-secundario);font-weight:600;">Recebido</div>
+          <div class="valor-moeda" style="font-size:1.35rem;color:var(--cor-sucesso);margin-block-start:0.25rem;">${formatarBRL(r.total_recebido_centavos || 0)}</div>
         </div>
-        <div class="kpi-card">
-          <span class="kpi-label">A receber</span>
-          <strong class="kpi-value text-warning">${formatarBRL(r.total_a_receber_centavos || 0)}</strong>
+        <div class="card">
+          <div style="font-size:0.84rem;color:var(--texto-secundario);font-weight:600;">A receber</div>
+          <div class="valor-moeda" style="font-size:1.35rem;color:var(--cor-alerta);margin-block-start:0.25rem;">${formatarBRL(r.total_a_receber_centavos || 0)}</div>
         </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Vencido</span>
-          <strong class="kpi-value text-danger">${formatarBRL(r.total_vencido_centavos || 0)}</strong>
+        <div class="card">
+          <div style="font-size:0.84rem;color:var(--texto-secundario);font-weight:600;">Vencido</div>
+          <div class="valor-moeda" style="font-size:1.35rem;color:var(--cor-perigo);margin-block-start:0.25rem;">${formatarBRL(r.total_vencido_centavos || 0)}</div>
         </div>
       </div>
 
-      <div class="card" style="margin-bottom:16px">
-        <div class="filters-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
-          <div class="form-group" style="flex:2;min-width:180px">
-            <label>Buscar cliente ou código</label>
-            <input type="text" id="receber-busca" class="form-control" placeholder="Nome do cliente, OS ou produto..." value="${escHtml(state.receberBusca)}" />
+      <div class="card" style="margin-block-end:1.25rem;">
+        <form id="form-filtro-receber" style="display:flex;gap:0.75rem;flex-wrap:wrap;align-items:flex-end;">
+          <div style="flex:2 1 220px;">
+            <label style="font-size:0.84rem;">Buscar cliente ou código</label>
+            <input type="search" id="receber-busca" placeholder="Nome do cliente, OS ou produto..." value="${escHtml(state.receberBusca)}" />
           </div>
-          <div class="form-group" style="min-width:140px">
-            <label>Status</label>
-            <select id="receber-status" class="form-control">
-              <option value="">Todos</option>
+          <div style="flex:1 1 150px;">
+            <label style="font-size:0.84rem;">Status</label>
+            <select id="receber-status">
+              <option value="TODOS" ${state.receberStatus === 'TODOS' ? 'selected' : ''}>Todos</option>
               <option value="ABERTO" ${state.receberStatus === 'ABERTO' ? 'selected' : ''}>Em aberto</option>
               <option value="VENCIDO" ${state.receberStatus === 'VENCIDO' ? 'selected' : ''}>Vencido</option>
               <option value="QUITADO" ${state.receberStatus === 'QUITADO' ? 'selected' : ''}>Quitado</option>
             </select>
           </div>
-          <div class="form-group" style="min-width:130px">
-            <label>De</label>
-            <input type="date" id="receber-inicio" class="form-control" value="${escHtml(state.receberDataInicio)}" />
+          <div style="flex:0 1 150px;">
+            <label style="font-size:0.84rem;">De</label>
+            <input type="date" id="receber-inicio" value="${escHtml(state.receberDataInicio)}" />
           </div>
-          <div class="form-group" style="min-width:130px">
-            <label>Até</label>
-            <input type="date" id="receber-fim" class="form-control" value="${escHtml(state.receberDataFim)}" />
+          <div style="flex:0 1 150px;">
+            <label style="font-size:0.84rem;">Até</label>
+            <input type="date" id="receber-fim" value="${escHtml(state.receberDataFim)}" />
           </div>
-          <button type="button" class="btn btn-secondary" id="btn-filtrar-receber">Filtrar</button>
-        </div>
+          <button type="submit" class="btn btn-primario btn-sm">Filtrar</button>
+        </form>
       </div>
 
       <div class="card">
-        <div class="table-responsive">
-          <table class="table">
+        <div class="table-wrap">
+          <table>
             <thead>
               <tr>
                 <th>Vencimento / Data</th>
@@ -342,27 +356,35 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
             <tbody>
               ${
                 state.contasAReceber.length === 0
-                  ? '<tr><td colspan="7" class="text-center text-muted">Nenhuma conta a receber encontrada.</td></tr>'
+                  ? '<tr><td colspan="7" style="text-align:center;color:var(--texto-secundario);">Nenhuma conta a receber encontrada.</td></tr>'
                   : state.contasAReceber
                       .map((c, idx) => {
-                        const saldo = Math.max(0, Number(c.valor_saldo_centavos ?? ((c.valor_total_centavos || 0) - (c.valor_recebido_centavos || 0))));
-                        const quitado = saldo <= 0 || String(c.status || '').toUpperCase() === 'QUITADO';
+                        const recebido = Number(c.valor_ja_pago_centavos ?? c.valor_recebido_centavos ?? 0);
+                        const saldo = Math.max(0, Number(c.valor_saldo_centavos ?? ((c.valor_total_centavos || 0) - recebido)));
+                        const stUpper = String(c.status || '').toUpperCase();
+                        const quitado = saldo <= 0 || ['PAGO', 'QUITADO', 'RECEBIDO'].includes(stUpper);
+                        const clienteNome = c.atendimento_cliente_nome || c.venda_cliente_nome || c.cliente_nome || 'Cliente';
+                        const origemTexto = c.atendimento_numero
+                          ? `OS #${c.atendimento_numero}${c.descricao ? ` — ${c.descricao}` : ''}`
+                          : c.venda_numero
+                            ? `Venda #${c.venda_numero}${c.descricao ? ` — ${c.descricao}` : ''}`
+                            : (c.descricao || c.codigo || c.origem || '');
                         return `
                           <tr>
                             <td>${formatarDataBR(c.data_vencimento || c.data_referencia)}</td>
                             <td>
-                              <strong>${escHtml(c.cliente_nome || 'Cliente')}</strong>
-                              <div class="text-muted" style="font-size:12px">${escHtml(c.descricao || c.codigo || c.origem || '')}</div>
+                              <strong>${escHtml(clienteNome)}</strong>
+                              <div style="font-size:0.8rem;color:var(--texto-secundario);">${escHtml(origemTexto)}</div>
                             </td>
-                            <td>${formatarBRL(c.valor_total_centavos || 0)}</td>
-                            <td class="text-success">${formatarBRL(c.valor_recebido_centavos || 0)}</td>
-                            <td><strong>${formatarBRL(saldo)}</strong></td>
-                            <td><span class="${badgeStatusFinanceiro(c.status)}">${escHtml(LABELS_STATUS_FINANCEIRO[c.status] || c.status)}</span></td>
+                            <td class="valor-moeda">${formatarBRL(c.valor_total_centavos || 0)}</td>
+                            <td class="valor-moeda" style="color:var(--cor-sucesso);">${formatarBRL(recebido)}</td>
+                            <td class="valor-moeda">${formatarBRL(saldo)}</td>
+                            <td><span class="${badgeStatus(c.status)}">${escHtml(LABELS_STATUS[c.status] || c.status)}</span></td>
                             <td>
                               ${
                                 !quitado
-                                  ? `<button type="button" class="btn btn-sm btn-primary btn-baixa-receber" data-idx="${idx}">Dar baixa</button>`
-                                  : '<span class="text-muted" style="font-size:12px">Quitado</span>'
+                                  ? `<button type="button" class="btn btn-sm btn-primario btn-baixa-receber" data-idx="${idx}">Dar baixa</button>`
+                                  : '<span style="font-size:0.84rem;color:var(--texto-secundario);">Quitado</span>'
                               }
                             </td>
                           </tr>
@@ -381,63 +403,73 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
     const r = state.resumoCaixa || {};
     const movimentos = state.movimentosCaixa || [];
     return `
-      <div class="kpi-grid" style="margin-bottom:16px">
-        <div class="kpi-card">
-          <span class="kpi-label">Saldo total nas contas</span>
-          <strong class="kpi-value">${formatarBRL(r.saldo_total_contas_centavos || 0)}</strong>
+      <div class="grid-4" style="margin-block-end:1.25rem;">
+        <div class="card card-salvia">
+          <div style="font-size:0.84rem;color:var(--verde-profundo);font-weight:700;">Saldo total nas contas</div>
+          <div class="valor-moeda" style="font-size:1.45rem;color:var(--verde-profundo);margin-block-start:0.25rem;">${formatarBRL(r.saldo_total_contas_centavos || 0)}</div>
         </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Entradas no período</span>
-          <strong class="kpi-value text-success">${formatarBRL(r.total_recebido_centavos || 0)}</strong>
+        <div class="card">
+          <div style="font-size:0.84rem;color:var(--texto-secundario);font-weight:600;">Entradas no período</div>
+          <div class="valor-moeda" style="font-size:1.35rem;color:var(--cor-sucesso);margin-block-start:0.25rem;">${formatarBRL(r.total_recebido_bruto_centavos ?? r.total_recebido_centavos ?? 0)}</div>
         </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Saídas no período</span>
-          <strong class="kpi-value text-danger">${formatarBRL(r.total_pago_centavos || 0)}</strong>
+        <div class="card">
+          <div style="font-size:0.84rem;color:var(--texto-secundario);font-weight:600;">Despesas pagas no período</div>
+          <div class="valor-moeda" style="font-size:1.35rem;color:var(--cor-perigo);margin-block-start:0.25rem;">${formatarBRL(r.total_despesas_pagas_centavos ?? r.total_pago_centavos ?? 0)}</div>
+        </div>
+        <div class="card">
+          <div style="font-size:0.84rem;color:var(--texto-secundario);font-weight:600;">Resultado líquido</div>
+          <div class="valor-moeda" style="font-size:1.35rem;margin-block-start:0.25rem;">${formatarBRL(r.resultado_liquido_centavos || 0)}</div>
         </div>
       </div>
 
-      <div class="card" style="margin-bottom:16px">
-        <h3 style="margin-bottom:12px">Contas financeiras</h3>
-        <div class="kpi-grid">
+      <div class="card" style="margin-block-end:1.25rem;">
+        <h2 style="font-size:1.15rem;margin-block-end:0.85rem;">Contas financeiras</h2>
+        <div class="grid-3">
           ${state.contas
-            .map(
-              (ct) => `
-              <div class="kpi-card" style="position:relative">
-                <span class="kpi-label">${escHtml(ct.nome)} (${escHtml(ct.tipo || 'CONTA')})</span>
-                <strong class="kpi-value">${formatarBRL(ct.saldo_atual_centavos || 0)}</strong>
-                ${Number(ct.padrao) ? '<span class="badge badge-info" style="margin-top:6px;align-self:flex-start">Padrão</span>' : ''}
-              </div>
-            `,
-            )
+            .map((ct) => {
+              const saldo = Number(ct.saldo_atual_centavos || 0);
+              return `
+                <div class="card" style="background:var(--creme);display:flex;flex-direction:column;gap:0.35rem;">
+                  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;">
+                    <div>
+                      <div style="font-weight:700;color:var(--verde-profundo);">${escHtml(ct.nome)}</div>
+                      <div style="font-size:0.8rem;color:var(--texto-secundario);">${escHtml(LABELS_TIPO_CONTA[ct.tipo] || ct.tipo || 'Conta')}</div>
+                    </div>
+                    ${saldo === 0 ? `<button type="button" class="btn btn-sm btn-perigo btn-excluir-conta" data-id="${ct.id}" style="min-height:30px;padding:0.2rem 0.55rem;font-size:0.78rem;">Excluir</button>` : ''}
+                  </div>
+                  <div class="valor-moeda" style="font-size:1.3rem;margin-block-start:0.25rem;">${formatarBRL(saldo)}</div>
+                </div>
+              `;
+            })
             .join('')}
         </div>
       </div>
 
-      <div class="card" style="margin-bottom:16px">
-        <div class="filters-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
-          <div class="form-group" style="min-width:180px">
-            <label>Conta</label>
-            <select id="caixa-conta" class="form-control">
+      <div class="card" style="margin-block-end:1.25rem;">
+        <form id="form-filtro-caixa" style="display:flex;gap:0.75rem;flex-wrap:wrap;align-items:flex-end;">
+          <div style="flex:1 1 200px;">
+            <label style="font-size:0.84rem;">Conta</label>
+            <select id="caixa-conta">
               <option value="">Todas as contas</option>
               ${state.contas.map((ct) => `<option value="${ct.id}" ${String(state.caixaContaId) === String(ct.id) ? 'selected' : ''}>${escHtml(ct.nome)}</option>`).join('')}
             </select>
           </div>
-          <div class="form-group" style="min-width:130px">
-            <label>De</label>
-            <input type="date" id="caixa-inicio" class="form-control" value="${escHtml(state.caixaDataInicio)}" />
+          <div style="flex:0 1 160px;">
+            <label style="font-size:0.84rem;">De</label>
+            <input type="date" id="caixa-inicio" value="${escHtml(state.caixaDataInicio)}" />
           </div>
-          <div class="form-group" style="min-width:130px">
-            <label>Até</label>
-            <input type="date" id="caixa-fim" class="form-control" value="${escHtml(state.caixaDataFim)}" />
+          <div style="flex:0 1 160px;">
+            <label style="font-size:0.84rem;">Até</label>
+            <input type="date" id="caixa-fim" value="${escHtml(state.caixaDataFim)}" />
           </div>
-          <button type="button" class="btn btn-secondary" id="btn-filtrar-caixa">Filtrar</button>
-        </div>
+          <button type="submit" class="btn btn-primario btn-sm">Filtrar</button>
+        </form>
       </div>
 
       <div class="card">
-        <h3 style="margin-bottom:12px">Extrato de movimentações</h3>
-        <div class="table-responsive">
-          <table class="table">
+        <h2 style="font-size:1.15rem;margin-block-end:0.85rem;">Extrato de movimentações</h2>
+        <div class="table-wrap">
+          <table>
             <thead>
               <tr>
                 <th>Data</th>
@@ -450,17 +482,20 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
             <tbody>
               ${
                 movimentos.length === 0
-                  ? '<tr><td colspan="5" class="text-center text-muted">Nenhuma movimentação registrada no período.</td></tr>'
+                  ? '<tr><td colspan="5" style="text-align:center;color:var(--texto-secundario);">Nenhuma movimentação registrada no período.</td></tr>'
                   : movimentos
                       .map((m) => {
-                        const isEntrada = ['ENTRADA', 'SUPRIMENTO', 'RECEBIMENTO'].includes(String(m.tipo || '').toUpperCase());
+                        const t = String(m.tipo || '').toUpperCase();
+                        const isEntrada = ['ENTRADA', 'SUPRIMENTO', 'RECEBIMENTO', 'TRANSFERENCIA_ENTRADA'].includes(t);
                         return `
                           <tr>
-                            <td>${formatarDataBR(m.data_movimento || m.created_at)}</td>
-                            <td><span class="badge ${isEntrada ? 'badge-success' : 'badge-warning'}">${escHtml(m.tipo)}</span></td>
+                            <td>${formatarDataBR(m.data_baixa || m.data_movimento || m.created_at)}</td>
+                            <td><span class="badge ${isEntrada ? 'badge-pronto' : 'badge-orcamento'}">${escHtml(t)}</span></td>
                             <td>${escHtml(m.conta_nome || '—')}</td>
                             <td>${escHtml(m.descricao || '—')}</td>
-                            <td class="${isEntrada ? 'text-success' : 'text-danger'}"><strong>${isEntrada ? '+' : '-'} ${formatarBRL(Math.abs(m.valor_centavos || 0))}</strong></td>
+                            <td class="valor-moeda" style="color:${isEntrada ? 'var(--cor-sucesso)' : 'var(--cor-perigo)'};">
+                              ${isEntrada ? '+' : '-'} ${formatarBRL(Math.abs(m.valor_centavos || 0))}
+                            </td>
                           </tr>
                         `;
                       })
@@ -475,142 +510,150 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
 
   function abrirModalDespesa(despesa = null) {
     const isEdit = Boolean(despesa);
-    const modal = document.createElement('div');
-    modal.className = 'modal-backdrop';
-    modal.innerHTML = `
-      <div class="modal" style="max-width:620px">
-        <div class="modal-header">
-          <h3>Conta a pagar</h3>
-          <button type="button" class="modal-close">&times;</button>
+    const dlg = document.createElement('dialog');
+    dlg.style.maxWidth = '640px';
+    dlg.innerHTML = `
+      <form id="form-despesa" style="padding:1.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:1rem;">
+          <h2 style="margin:0;font-size:1.35rem;">Conta a pagar</h2>
+          <button type="button" id="dlg-fechar" class="btn btn-secundario btn-sm">Fechar</button>
         </div>
-        <form id="form-despesa">
-          <div class="modal-body" style="display:grid;gap:12px">
-            <div class="form-group">
-              <label>Descrição</label>
-              <input type="text" id="desp-desc" class="form-control" required value="${escHtml(despesa?.descricao || '')}" />
+
+        <div style="display:grid;gap:0.85rem;">
+          <div>
+            <label>Descrição</label>
+            <input type="text" id="desp-desc" required value="${escHtml(despesa?.descricao || '')}" />
+          </div>
+          <div class="grid-2">
+            <div>
+              <label>Categoria</label>
+              <select id="desp-cat">
+                <option value="">Sem categoria</option>
+                ${state.categorias
+                  .filter((c) => !c.tipo || c.tipo === 'DESPESA')
+                  .map((c) => `<option value="${c.id}" ${String(despesa?.categoria_id || '') === String(c.id) ? 'selected' : ''}>${escHtml(c.nome)}</option>`)
+                  .join('')}
+              </select>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-              <div class="form-group">
-                <label>Categoria</label>
-                <select id="desp-cat" class="form-control">
-                  <option value="">Sem categoria</option>
-                  ${state.categorias
-                    .filter((c) => !c.tipo || c.tipo === 'DESPESA')
-                    .map((c) => `<option value="${c.id}" ${String(despesa?.categoria_id || '') === String(c.id) ? 'selected' : ''}>${escHtml(c.nome)}</option>`)
-                    .join('')}
-                </select>
-              </div>
-              <div class="form-group">
-                <label>Credor</label>
-                <select id="desp-credor" class="form-control">
-                  <option value="">Selecione...</option>
-                  ${state.credores.map((cr) => `<option value="${cr.id}" ${String(despesa?.credor_id || '') === String(cr.id) ? 'selected' : ''}>${escHtml(cr.nome)}</option>`).join('')}
-                </select>
-              </div>
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
-              <div class="form-group">
-                <label>Valor (R$)</label>
-                <input type="text" id="desp-valor" class="form-control" required value="${despesa ? centavosParaReaisInput(despesa.valor_total_centavos) : ''}" placeholder="0,00" />
-              </div>
-              <div class="form-group">
-                <label>Vencimento</label>
-                <input type="date" id="desp-venc" class="form-control" required value="${escHtml((despesa?.data_vencimento || hojeISO()).slice(0, 10))}" />
-              </div>
-              <div class="form-group">
-                <label>Natureza</label>
-                <select id="desp-nat" class="form-control">
-                  <option value="VARIAVEL" ${despesa?.natureza === 'VARIAVEL' ? 'selected' : ''}>Variável</option>
-                  <option value="FIXA" ${despesa?.natureza === 'FIXA' ? 'selected' : ''}>Fixa</option>
-                </select>
-              </div>
-            </div>
-            ${
-              !isEdit
-                ? `
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-                <div class="form-group">
-                  <label>Parcelas</label>
-                  <input type="number" id="desp-parcelas" class="form-control" min="1" max="48" value="1" />
-                </div>
-                <div class="form-group" style="display:flex;align-items:center;gap:8px;padding-top:22px">
-                  <input type="checkbox" id="desp-japago" />
-                  <label for="desp-japago" style="margin:0">Já está pago</label>
-                </div>
-              </div>
-              <div id="desp-pago-extra" style="display:none;grid-template-columns:1fr 1fr;gap:12px">
-                <div class="form-group">
-                  <label>Conta de saída</label>
-                  <select id="desp-conta" class="form-control">
-                    ${state.contas.map((ct) => `<option value="${ct.id}">${escHtml(ct.nome)}</option>`).join('')}
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label>Forma de pagamento</label>
-                  <select id="desp-forma" class="form-control">
-                    ${state.formasPagamento.map((fp) => `<option value="${fp.id}">${escHtml(fp.nome)}</option>`).join('')}
-                  </select>
-                </div>
-              </div>
-            `
-                : ''
-            }
-            <div class="form-group">
-              <label>Comprovante (opcional)</label>
-              <input type="file" id="desp-comp" class="form-control" accept="image/*,application/pdf" />
+            <div>
+              <label>Credor</label>
+              <select id="desp-credor">
+                <option value="">Selecione...</option>
+                ${state.credores.map((cr) => `<option value="${cr.id}" ${String(despesa?.credor_id || '') === String(cr.id) ? 'selected' : ''}>${escHtml(cr.nome)}</option>`).join('')}
+              </select>
             </div>
           </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary modal-cancel">Cancelar</button>
-            <button type="submit" class="btn btn-primary">${isEdit ? 'Salvar alterações' : 'Salvar conta'}</button>
+          <div class="grid-3">
+            <div>
+              <label>Valor (R$)</label>
+              <input type="text" id="desp-valor" required value="${despesa ? centavosParaReaisInput(despesa.valor_total_centavos) : ''}" placeholder="0,00" />
+            </div>
+            <div>
+              <label>Vencimento</label>
+              <input type="date" id="desp-venc" required value="${escHtml((despesa?.data_vencimento || hojeISO()).slice(0, 10))}" />
+            </div>
+            <div>
+              <label>Natureza</label>
+              <select id="desp-nat">
+                <option value="VARIAVEL" ${despesa?.natureza === 'VARIAVEL' ? 'selected' : ''}>Variável</option>
+                <option value="FIXA" ${despesa?.natureza === 'FIXA' ? 'selected' : ''}>Fixa</option>
+              </select>
+            </div>
           </div>
-        </form>
-      </div>
+          ${
+            !isEdit
+              ? `
+            <div class="grid-2">
+              <div>
+                <label>Parcelas</label>
+                <input type="number" id="desp-parcelas" min="1" max="48" value="1" />
+              </div>
+              <div style="display:flex;align-items:center;gap:0.5rem;padding-top:1.5rem;">
+                <input type="checkbox" id="desp-japago" style="width:auto;min-height:auto;" />
+                <label for="desp-japago" style="margin:0;">Já está pago</label>
+              </div>
+            </div>
+            <div id="desp-pago-extra" class="grid-2" style="display:none;">
+              <div>
+                <label>Conta de saída</label>
+                <select id="desp-conta">
+                  ${state.contas.map((ct) => `<option value="${ct.id}">${escHtml(ct.nome)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label>Forma de pagamento</label>
+                <select id="desp-forma">
+                  ${state.formasPagamento.map((fp) => `<option value="${fp.id}">${escHtml(fp.nome)}</option>`).join('')}
+                </select>
+              </div>
+            </div>`
+              : ''
+          }
+          <div>
+            <label>Comprovante (opcional)</label>
+            <input type="file" id="desp-comp" accept="image/*,application/pdf" />
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:0.65rem;margin-block-start:1.25rem;">
+          <button type="button" id="dlg-cancel" class="btn btn-secundario">Cancelar</button>
+          <button type="submit" class="btn btn-primario">${isEdit ? 'Salvar alterações' : 'Salvar conta'}</button>
+        </div>
+      </form>
     `;
-    document.body.appendChild(modal);
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    const fechar = () => {
+      dlg.close();
+      dlg.remove();
+    };
+    dlg.querySelector('#dlg-fechar').onclick = fechar;
+    dlg.querySelector('#dlg-cancel').onclick = fechar;
 
-    const fechar = () => modal.remove();
-    modal.querySelector('.modal-close').onclick = fechar;
-    modal.querySelector('.modal-cancel').onclick = fechar;
-
-    const chkPago = modal.querySelector('#desp-japago');
+    const chkPago = dlg.querySelector('#desp-japago');
     if (chkPago) {
       chkPago.onchange = () => {
-        modal.querySelector('#desp-pago-extra').style.display = chkPago.checked ? 'grid' : 'none';
+        dlg.querySelector('#desp-pago-extra').style.display = chkPago.checked ? 'grid' : 'none';
       };
     }
 
-    modal.querySelector('#form-despesa').onsubmit = async (e) => {
+    dlg.querySelector('#form-despesa').onsubmit = async (e) => {
       e.preventDefault();
       try {
         let comprovante_url = despesa?.comprovante_url || null;
         let comprovante_nome = despesa?.comprovante_nome || null;
-        const fileInput = modal.querySelector('#desp-comp');
+        const fileInput = dlg.querySelector('#desp-comp');
         if (fileInput?.files?.[0]) {
           comprovante_nome = fileInput.files[0].name;
           comprovante_url = await lerArquivoComoDataUrl(fileInput.files[0]);
         }
         const payload = {
-          descricao: modal.querySelector('#desp-desc').value.trim(),
-          categoria_id: modal.querySelector('#desp-cat').value || null,
-          credor_id: modal.querySelector('#desp-credor').value || null,
-          natureza: modal.querySelector('#desp-nat').value,
-          valor_total_centavos: reaisInputParaCentavos(modal.querySelector('#desp-valor').value),
-          data_vencimento: modal.querySelector('#desp-venc').value,
+          descricao: dlg.querySelector('#desp-desc').value.trim(),
+          categoria_id: dlg.querySelector('#desp-cat').value || null,
+          credor_id: dlg.querySelector('#desp-credor').value || null,
+          natureza: dlg.querySelector('#desp-nat').value,
+          valor_total_centavos: reaisInputParaCentavos(dlg.querySelector('#desp-valor').value),
+          data_vencimento: dlg.querySelector('#desp-venc').value,
           comprovante_url,
           comprovante_nome,
         };
         if (isEdit) {
-          await apiFetch(`/financeiro/despesas/${despesa.id}`, { method: 'PUT', body: payload });
+          await apiFetch(`/api/financeiro/despesas/${despesa.id}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+          });
           state.sucesso = 'Conta a pagar atualizada.';
         } else {
-          payload.parcelas = Number(modal.querySelector('#desp-parcelas').value || 1);
+          payload.parcelas = Number(dlg.querySelector('#desp-parcelas').value || 1);
           payload.ja_pago = Boolean(chkPago?.checked);
           if (payload.ja_pago) {
-            payload.conta_financeira_id = modal.querySelector('#desp-conta').value || null;
-            payload.forma_pagamento_id = modal.querySelector('#desp-forma').value || null;
+            payload.conta_financeira_id = dlg.querySelector('#desp-conta').value || null;
+            payload.forma_pagamento_id = dlg.querySelector('#desp-forma').value || null;
           }
-          await apiFetch('/financeiro/despesas', { method: 'POST', body: payload });
+          await apiFetch('/api/financeiro/despesas', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
           state.sucesso = 'Conta a pagar cadastrada.';
         }
         fechar();
@@ -622,78 +665,81 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
   }
 
   function abrirModalBaixaDespesa(despesa) {
-    const restante = Math.max(0, (despesa.valor_total_centavos || 0) - (despesa.valor_pago_centavos || 0));
-    const modal = document.createElement('div');
-    modal.className = 'modal-backdrop';
-    modal.innerHTML = `
-      <div class="modal" style="max-width:480px">
-        <div class="modal-header">
-          <h3>Dar baixa em conta a pagar</h3>
-          <button type="button" class="modal-close">&times;</button>
+    const pagoAtual = Number(despesa.valor_ja_pago_centavos ?? despesa.valor_pago_centavos ?? 0);
+    const restante = Math.max(0, Number(despesa.valor_total_centavos || 0) - pagoAtual);
+    const dlg = document.createElement('dialog');
+    dlg.style.maxWidth = '500px';
+    dlg.innerHTML = `
+      <form id="form-baixa-desp" style="padding:1.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:1rem;">
+          <h2 style="margin:0;font-size:1.3rem;">Dar baixa em conta a pagar</h2>
+          <button type="button" id="dlg-fechar" class="btn btn-secundario btn-sm">Fechar</button>
         </div>
-        <form id="form-baixa-desp">
-          <div class="modal-body" style="display:grid;gap:12px">
-            <p><strong>${escHtml(despesa.descricao)}</strong></p>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-              <div class="form-group">
-                <label>Valor pago (R$)</label>
-                <input type="text" id="baixa-valor" class="form-control" required value="${centavosParaReaisInput(restante)}" />
-              </div>
-              <div class="form-group">
-                <label>Data do pagamento</label>
-                <input type="date" id="baixa-data" class="form-control" required value="${hojeISO()}" />
-              </div>
+        <p style="margin-block-end:1rem;"><strong>${escHtml(despesa.descricao)}</strong></p>
+        <div style="display:grid;gap:0.85rem;">
+          <div class="grid-2">
+            <div>
+              <label>Valor pago (R$)</label>
+              <input type="text" id="baixa-valor" required value="${centavosParaReaisInput(restante)}" />
             </div>
-            <div class="form-group">
-              <label>Conta financeira</label>
-              <select id="baixa-conta" class="form-control" required>
-                ${state.contas.map((ct) => `<option value="${ct.id}">${escHtml(ct.nome)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Forma de pagamento</label>
-              <select id="baixa-forma" class="form-control">
-                ${state.formasPagamento.map((fp) => `<option value="${fp.id}">${escHtml(fp.nome)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Comprovante (opcional)</label>
-              <input type="file" id="baixa-comp" class="form-control" accept="image/*,application/pdf" />
+            <div>
+              <label>Data do pagamento</label>
+              <input type="date" id="baixa-data" required value="${hojeISO()}" />
             </div>
           </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary modal-cancel">Cancelar</button>
-            <button type="submit" class="btn btn-primary">Confirmar pagamento</button>
+          <div>
+            <label>Conta financeira</label>
+            <select id="baixa-conta" required>
+              ${state.contas.map((ct) => `<option value="${ct.id}">${escHtml(ct.nome)}</option>`).join('')}
+            </select>
           </div>
-        </form>
-      </div>
+          <div>
+            <label>Forma de pagamento</label>
+            <select id="baixa-forma">
+              ${state.formasPagamento.map((fp) => `<option value="${fp.id}">${escHtml(fp.nome)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label>Comprovante (opcional)</label>
+            <input type="file" id="baixa-comp" accept="image/*,application/pdf" />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:0.65rem;margin-block-start:1.25rem;">
+          <button type="button" id="dlg-cancel" class="btn btn-secundario">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Confirmar pagamento</button>
+        </div>
+      </form>
     `;
-    document.body.appendChild(modal);
-    const fechar = () => modal.remove();
-    modal.querySelector('.modal-close').onclick = fechar;
-    modal.querySelector('.modal-cancel').onclick = fechar;
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    const fechar = () => {
+      dlg.close();
+      dlg.remove();
+    };
+    dlg.querySelector('#dlg-fechar').onclick = fechar;
+    dlg.querySelector('#dlg-cancel').onclick = fechar;
 
-    modal.querySelector('#form-baixa-desp').onsubmit = async (e) => {
+    dlg.querySelector('#form-baixa-desp').onsubmit = async (e) => {
       e.preventDefault();
       try {
         let comprovante_url = null;
         let comprovante_nome = null;
-        const f = modal.querySelector('#baixa-comp')?.files?.[0];
+        const f = dlg.querySelector('#baixa-comp')?.files?.[0];
         if (f) {
           comprovante_nome = f.name;
           comprovante_url = await lerArquivoComoDataUrl(f);
         }
-        await apiFetch(`/financeiro/despesas/${despesa.id}/baixa`, {
+        await apiFetch(`/api/financeiro/despesas/${despesa.id}/baixa`, {
           method: 'POST',
           headers: { 'Idempotency-Key': gerarChaveIdempotencia() },
-          body: {
-            valor_real_pago_centavos: reaisInputParaCentavos(modal.querySelector('#baixa-valor').value),
-            data_baixa: modal.querySelector('#baixa-data').value,
-            conta_financeira_id: modal.querySelector('#baixa-conta').value,
-            forma_pagamento_id: modal.querySelector('#baixa-forma').value || null,
+          body: JSON.stringify({
+            valor_real_pago_centavos: reaisInputParaCentavos(dlg.querySelector('#baixa-valor').value),
+            data_baixa: dlg.querySelector('#baixa-data').value,
+            conta_financeira_id: dlg.querySelector('#baixa-conta').value,
+            forma_pagamento_id: dlg.querySelector('#baixa-forma').value || null,
             comprovante_url,
             comprovante_nome,
-          },
+          }),
         });
         fechar();
         state.sucesso = 'Baixa registrada com sucesso.';
@@ -705,73 +751,77 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
   }
 
   function abrirModalBaixaReceber(conta) {
-    const saldo = Math.max(0, Number(conta.valor_saldo_centavos ?? ((conta.valor_total_centavos || 0) - (conta.valor_recebido_centavos || 0))));
-    const modal = document.createElement('div');
-    modal.className = 'modal-backdrop';
-    modal.innerHTML = `
-      <div class="modal" style="max-width:480px">
-        <div class="modal-header">
-          <h3>Receber conta</h3>
-          <button type="button" class="modal-close">&times;</button>
+    const recebido = Number(conta.valor_ja_pago_centavos ?? conta.valor_recebido_centavos ?? 0);
+    const saldo = Math.max(0, Number(conta.valor_saldo_centavos ?? ((conta.valor_total_centavos || 0) - recebido)));
+    const clienteNome = conta.atendimento_cliente_nome || conta.venda_cliente_nome || conta.cliente_nome || 'Cliente';
+    const dlg = document.createElement('dialog');
+    dlg.style.maxWidth = '500px';
+    dlg.innerHTML = `
+      <form id="form-baixa-rec" style="padding:1.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:1rem;">
+          <h2 style="margin:0;font-size:1.3rem;">Receber conta</h2>
+          <button type="button" id="dlg-fechar" class="btn btn-secundario btn-sm">Fechar</button>
         </div>
-        <form id="form-baixa-rec">
-          <div class="modal-body" style="display:grid;gap:12px">
-            <p><strong>${escHtml(conta.cliente_nome || 'Cliente')}</strong> — ${escHtml(conta.descricao || conta.codigo || '')}</p>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-              <div class="form-group">
-                <label>Valor recebido (R$)</label>
-                <input type="text" id="rec-valor" class="form-control" required value="${centavosParaReaisInput(saldo)}" />
-              </div>
-              <div class="form-group">
-                <label>Data do recebimento</label>
-                <input type="date" id="rec-data" class="form-control" required value="${hojeISO()}" />
-              </div>
+        <p style="margin-block-end:1rem;"><strong>${escHtml(clienteNome)}</strong> — ${escHtml(conta.descricao || conta.codigo || '')}</p>
+        <div style="display:grid;gap:0.85rem;">
+          <div class="grid-2">
+            <div>
+              <label>Valor recebido (R$)</label>
+              <input type="text" id="rec-valor" required value="${centavosParaReaisInput(saldo)}" />
             </div>
-            <div class="form-group">
-              <label>Conta de Destino</label>
-              <select id="rec-conta" class="form-control" required>
-                ${state.contas.map((ct) => `<option value="${ct.id}">${escHtml(ct.nome)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Forma de pagamento</label>
-              <select id="rec-forma" class="form-control" required>
-                ${state.formasPagamento.map((fp) => `<option value="${fp.id}">${escHtml(fp.nome)}</option>`).join('')}
-              </select>
+            <div>
+              <label>Data do recebimento</label>
+              <input type="date" id="rec-data" required value="${hojeISO()}" />
             </div>
           </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary modal-cancel">Cancelar</button>
-            <button type="submit" class="btn btn-primary">Confirmar recebimento</button>
+          <div>
+            <label>Conta de Destino</label>
+            <select id="rec-conta" required>
+              ${state.contas.map((ct) => `<option value="${ct.id}">${escHtml(ct.nome)}</option>`).join('')}
+            </select>
           </div>
-        </form>
-      </div>
+          <div>
+            <label>Forma de pagamento</label>
+            <select id="rec-forma" required>
+              ${state.formasPagamento.map((fp) => `<option value="${fp.id}">${escHtml(fp.nome)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:0.65rem;margin-block-start:1.25rem;">
+          <button type="button" id="dlg-cancel" class="btn btn-secundario">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Confirmar recebimento</button>
+        </div>
+      </form>
     `;
-    document.body.appendChild(modal);
-    const fechar = () => modal.remove();
-    modal.querySelector('.modal-close').onclick = fechar;
-    modal.querySelector('.modal-cancel').onclick = fechar;
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    const fechar = () => {
+      dlg.close();
+      dlg.remove();
+    };
+    dlg.querySelector('#dlg-fechar').onclick = fechar;
+    dlg.querySelector('#dlg-cancel').onclick = fechar;
 
-    modal.querySelector('#form-baixa-rec').onsubmit = async (e) => {
+    dlg.querySelector('#form-baixa-rec').onsubmit = async (e) => {
       e.preventDefault();
       try {
         const payload = {
-          valor_centavos: reaisInputParaCentavos(modal.querySelector('#rec-valor').value),
-          data_baixa: modal.querySelector('#rec-data').value,
-          conta_financeira_id: modal.querySelector('#rec-conta').value,
-          forma_pagamento_id: modal.querySelector('#rec-forma').value,
+          valor_centavos: reaisInputParaCentavos(dlg.querySelector('#rec-valor').value),
+          data_baixa: dlg.querySelector('#rec-data').value,
+          conta_financeira_id: dlg.querySelector('#rec-conta').value,
+          forma_pagamento_id: dlg.querySelector('#rec-forma').value,
         };
         if (conta.origem === 'PRODUTO_VENDA' && conta.venda_produto_id) {
-          await apiFetch(`/vendas-produtos/${conta.venda_produto_id}/baixa`, {
+          await apiFetch(`/api/vendas-produtos/${conta.venda_produto_id}/baixa`, {
             method: 'POST',
             headers: { 'Idempotency-Key': gerarChaveIdempotencia() },
-            body: payload,
+            body: JSON.stringify(payload),
           });
         } else {
-          await apiFetch(`/atendimentos/${conta.atendimento_id}/recebimentos`, {
+          await apiFetch(`/api/atendimentos/${conta.atendimento_id}/recebimentos`, {
             method: 'POST',
             headers: { 'Idempotency-Key': gerarChaveIdempotencia() },
-            body: payload,
+            body: JSON.stringify(payload),
           });
         }
         fechar();
@@ -784,59 +834,63 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
   }
 
   function abrirModalNovaConta() {
-    const modal = document.createElement('div');
-    modal.className = 'modal-backdrop';
-    modal.innerHTML = `
-      <div class="modal" style="max-width:440px">
-        <div class="modal-header">
-          <h3>Nova conta financeira</h3>
-          <button type="button" class="modal-close">&times;</button>
+    const dlg = document.createElement('dialog');
+    dlg.style.maxWidth = '460px';
+    dlg.innerHTML = `
+      <form id="form-nova-conta" style="padding:1.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:1rem;">
+          <h2 style="margin:0;font-size:1.3rem;">Nova conta financeira</h2>
+          <button type="button" id="dlg-fechar" class="btn btn-secundario btn-sm">Fechar</button>
         </div>
-        <form id="form-nova-conta">
-          <div class="modal-body" style="display:grid;gap:12px">
-            <div class="form-group">
-              <label>Nome da conta</label>
-              <input type="text" id="ct-nome" class="form-control" required placeholder="Ex: Nubank Ateliê" />
-            </div>
-            <div class="form-group">
-              <label>Tipo</label>
-              <select id="ct-tipo" class="form-control">
-                <option value="BANCO">Banco / Pix</option>
-                <option value="DINHEIRO">Dinheiro em espécie</option>
-                <option value="CARTEIRA">Carteira</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Saldo inicial (R$)</label>
-              <input type="text" id="ct-saldo" class="form-control" value="0,00" />
-            </div>
+        <div style="display:grid;gap:0.85rem;">
+          <div>
+            <label>Nome da conta</label>
+            <input type="text" id="ct-nome" required placeholder="Ex: Nubank Ateliê" />
           </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary modal-cancel">Cancelar</button>
-            <button type="submit" class="btn btn-primary">Criar conta</button>
+          <div>
+            <label>Tipo</label>
+            <select id="ct-tipo">
+              <option value="CONTA_CORRENTE">Conta bancária</option>
+              <option value="CARTEIRA_PIX">PIX / Digital</option>
+              <option value="CAIXA_FISICO">Dinheiro em espécie</option>
+              <option value="MAQUININHA">Maquininha</option>
+            </select>
           </div>
-        </form>
-      </div>
+          <div>
+            <label>Saldo inicial (R$)</label>
+            <input type="text" id="ct-saldo" value="0,00" />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:0.65rem;margin-block-start:1.25rem;">
+          <button type="button" id="dlg-cancel" class="btn btn-secundario">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Criar conta</button>
+        </div>
+      </form>
     `;
-    document.body.appendChild(modal);
-    const fechar = () => modal.remove();
-    modal.querySelector('.modal-close').onclick = fechar;
-    modal.querySelector('.modal-cancel').onclick = fechar;
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    const fechar = () => {
+      dlg.close();
+      dlg.remove();
+    };
+    dlg.querySelector('#dlg-fechar').onclick = fechar;
+    dlg.querySelector('#dlg-cancel').onclick = fechar;
 
-    modal.querySelector('#form-nova-conta').onsubmit = async (e) => {
+    dlg.querySelector('#form-nova-conta').onsubmit = async (e) => {
       e.preventDefault();
       try {
-        await apiFetch('/financeiro/contas', {
+        await apiFetch('/api/financeiro/contas', {
           method: 'POST',
-          body: {
-            nome: modal.querySelector('#ct-nome').value.trim(),
-            tipo: modal.querySelector('#ct-tipo').value,
-            saldo_inicial_centavos: reaisInputParaCentavos(modal.querySelector('#ct-saldo').value),
-          },
+          body: JSON.stringify({
+            nome: dlg.querySelector('#ct-nome').value.trim(),
+            tipo: dlg.querySelector('#ct-tipo').value,
+            saldo_inicial_centavos: reaisInputParaCentavos(dlg.querySelector('#ct-saldo').value),
+          }),
         });
         fechar();
         state.sucesso = 'Conta financeira criada.';
         await carregarDados();
+        if (helpers.recarregarSessao) helpers.recarregarSessao();
       } catch (err) {
         alert(err.message || 'Erro ao criar conta.');
       }
@@ -844,81 +898,83 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
   }
 
   function abrirModalMovimentoCaixa() {
-    const modal = document.createElement('div');
-    modal.className = 'modal-backdrop';
-    modal.innerHTML = `
-      <div class="modal" style="max-width:480px">
-        <div class="modal-header">
-          <h3>Movimentação de caixa</h3>
-          <button type="button" class="modal-close">&times;</button>
+    const dlg = document.createElement('dialog');
+    dlg.style.maxWidth = '500px';
+    dlg.innerHTML = `
+      <form id="form-mov-caixa" style="padding:1.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:1rem;">
+          <h2 style="margin:0;font-size:1.3rem;">Movimentação de caixa</h2>
+          <button type="button" id="dlg-fechar" class="btn btn-secundario btn-sm">Fechar</button>
         </div>
-        <form id="form-mov-caixa">
-          <div class="modal-body" style="display:grid;gap:12px">
-            <div class="form-group">
-              <label>Tipo de movimento</label>
-              <select id="mov-tipo" class="form-control">
-                <option value="SUPRIMENTO">Suprimento (Entrada)</option>
-                <option value="SANGRIA">Sangria (Retirada)</option>
-                <option value="TRANSFERENCIA">Transferência entre contas</option>
-              </select>
+        <div style="display:grid;gap:0.85rem;">
+          <div>
+            <label>Tipo de movimento</label>
+            <select id="mov-tipo">
+              <option value="SUPRIMENTO">Suprimento (Entrada)</option>
+              <option value="SANGRIA">Sangria (Retirada)</option>
+              <option value="TRANSFERENCIA">Transferência entre contas</option>
+            </select>
+          </div>
+          <div>
+            <label>Conta origem</label>
+            <select id="mov-origem" required>
+              ${state.contas.map((ct) => `<option value="${ct.id}">${escHtml(ct.nome)}</option>`).join('')}
+            </select>
+          </div>
+          <div id="mov-dest-wrap" style="display:none;">
+            <label>Conta destino</label>
+            <select id="mov-destino">
+              ${state.contas.map((ct) => `<option value="${ct.id}">${escHtml(ct.nome)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label>Valor (R$)</label>
+              <input type="text" id="mov-valor" required placeholder="0,00" />
             </div>
-            <div class="form-group">
-              <label>Conta origem</label>
-              <select id="mov-origem" class="form-control" required>
-                ${state.contas.map((ct) => `<option value="${ct.id}">${escHtml(ct.nome)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="form-group" id="mov-dest-wrap" style="display:none">
-              <label>Conta destino</label>
-              <select id="mov-destino" class="form-control">
-                ${state.contas.map((ct) => `<option value="${ct.id}">${escHtml(ct.nome)}</option>`).join('')}
-              </select>
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-              <div class="form-group">
-                <label>Valor (R$)</label>
-                <input type="text" id="mov-valor" class="form-control" required placeholder="0,00" />
-              </div>
-              <div class="form-group">
-                <label>Data</label>
-                <input type="date" id="mov-data" class="form-control" required value="${hojeISO()}" />
-              </div>
-            </div>
-            <div class="form-group">
-              <label>Descrição</label>
-              <input type="text" id="mov-desc" class="form-control" required placeholder="Motivo da movimentação" />
+            <div>
+              <label>Data</label>
+              <input type="date" id="mov-data" required value="${hojeISO()}" />
             </div>
           </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary modal-cancel">Cancelar</button>
-            <button type="submit" class="btn btn-primary">Registrar</button>
+          <div>
+            <label>Descrição</label>
+            <input type="text" id="mov-desc" required placeholder="Motivo da movimentação" />
           </div>
-        </form>
-      </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:0.65rem;margin-block-start:1.25rem;">
+          <button type="button" id="dlg-cancel" class="btn btn-secundario">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Registrar</button>
+        </div>
+      </form>
     `;
-    document.body.appendChild(modal);
-    const fechar = () => modal.remove();
-    modal.querySelector('.modal-close').onclick = fechar;
-    modal.querySelector('.modal-cancel').onclick = fechar;
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    const fechar = () => {
+      dlg.close();
+      dlg.remove();
+    };
+    dlg.querySelector('#dlg-fechar').onclick = fechar;
+    dlg.querySelector('#dlg-cancel').onclick = fechar;
 
-    const selTipo = modal.querySelector('#mov-tipo');
+    const selTipo = dlg.querySelector('#mov-tipo');
     selTipo.onchange = () => {
-      modal.querySelector('#mov-dest-wrap').style.display = selTipo.value === 'TRANSFERENCIA' ? 'block' : 'none';
+      dlg.querySelector('#mov-dest-wrap').style.display = selTipo.value === 'TRANSFERENCIA' ? 'block' : 'none';
     };
 
-    modal.querySelector('#form-mov-caixa').onsubmit = async (e) => {
+    dlg.querySelector('#form-mov-caixa').onsubmit = async (e) => {
       e.preventDefault();
       try {
-        await apiFetch('/financeiro/caixa/movimento', {
+        await apiFetch('/api/financeiro/caixa/movimento', {
           method: 'POST',
-          body: {
+          body: JSON.stringify({
             tipo: selTipo.value,
-            conta_financeira_id: modal.querySelector('#mov-origem').value,
-            conta_destino_id: selTipo.value === 'TRANSFERENCIA' ? modal.querySelector('#mov-destino').value : null,
-            valor_centavos: reaisInputParaCentavos(modal.querySelector('#mov-valor').value),
-            data_baixa: modal.querySelector('#mov-data').value,
-            descricao: modal.querySelector('#mov-desc').value.trim(),
-          },
+            conta_financeira_id: Number(dlg.querySelector('#mov-origem').value),
+            conta_destino_id: selTipo.value === 'TRANSFERENCIA' ? Number(dlg.querySelector('#mov-destino').value) : null,
+            valor_centavos: reaisInputParaCentavos(dlg.querySelector('#mov-valor').value),
+            data_baixa: dlg.querySelector('#mov-data').value,
+            descricao: dlg.querySelector('#mov-desc').value.trim(),
+          }),
         });
         fechar();
         state.sucesso = 'Movimentação registrada.';
@@ -931,69 +987,60 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
 
   function render() {
     container.innerHTML = `
-      ${renderTabsHeader()}
-      ${state.erro ? `<div class="alert alert-danger" style="margin-bottom:14px">${escHtml(state.erro)}</div>` : ''}
-      ${state.sucesso ? `<div class="alert alert-success" style="margin-bottom:14px">${escHtml(state.sucesso)}</div>` : ''}
-      ${
-        state.carregando
-          ? '<div class="card"><p class="text-muted">Carregando informações financeiras...</p></div>'
-          : state.subTab === 'PAGAR'
-            ? renderPagar()
-            : state.subTab === 'RECEBER'
-              ? renderReceber()
-              : renderCaixa()
-      }
+      <div>
+        ${renderHeader()}
+        ${state.erro ? `<div role="alert" style="background:var(--cor-perigo-bg);color:var(--cor-perigo);padding:0.85rem 1rem;border-radius:10px;margin-block-end:1rem;font-weight:600;">${escHtml(state.erro)}</div>` : ''}
+        ${state.sucesso ? `<div role="status" style="background:var(--cor-sucesso-bg);color:var(--cor-sucesso);padding:0.85rem 1rem;border-radius:10px;margin-block-end:1rem;font-weight:600;">${escHtml(state.sucesso)}</div>` : ''}
+        ${
+          state.carregando
+            ? '<div class="card"><p style="color:var(--texto-secundario);">Carregando informações financeiras...</p></div>'
+            : state.subTab === 'PAGAR'
+              ? renderPagar()
+              : state.subTab === 'RECEBER'
+                ? renderReceber()
+                : renderCaixa()
+        }
+      </div>
     `;
 
-    container.querySelectorAll('.tab-btn[data-tab]').forEach((btn) => {
+    container.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.onclick = () => {
         state.subTab = btn.dataset.tab;
-        state.sucesso = '';
+        state.sucesso = null;
         carregarDados();
       };
     });
 
-    const btnNovaDesp = container.querySelector('#btn-nova-despesa');
-    if (btnNovaDesp) btnNovaDesp.onclick = () => abrirModalDespesa();
+    container.querySelector('#btn-nova-despesa')?.addEventListener('click', () => abrirModalDespesa());
+    container.querySelector('#btn-nova-conta')?.addEventListener('click', () => abrirModalNovaConta());
+    container.querySelector('#btn-novo-movimento')?.addEventListener('click', () => abrirModalMovimentoCaixa());
 
-    const btnNovaConta = container.querySelector('#btn-nova-conta');
-    if (btnNovaConta) btnNovaConta.onclick = () => abrirModalNovaConta();
+    container.querySelector('#form-filtro-pagar')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.pagarBusca = container.querySelector('#pagar-busca').value;
+      state.pagarStatus = container.querySelector('#pagar-status').value;
+      state.pagarCategoriaId = container.querySelector('#pagar-categoria').value;
+      state.pagarDataInicio = container.querySelector('#pagar-inicio').value;
+      state.pagarDataFim = container.querySelector('#pagar-fim').value;
+      carregarDados();
+    });
 
-    const btnNovoMov = container.querySelector('#btn-novo-movimento');
-    if (btnNovoMov) btnNovoMov.onclick = () => abrirModalMovimentoCaixa();
+    container.querySelector('#form-filtro-receber')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.receberBusca = container.querySelector('#receber-busca').value;
+      state.receberStatus = container.querySelector('#receber-status').value;
+      state.receberDataInicio = container.querySelector('#receber-inicio').value;
+      state.receberDataFim = container.querySelector('#receber-fim').value;
+      carregarDados();
+    });
 
-    const btnFiltrarPagar = container.querySelector('#btn-filtrar-pagar');
-    if (btnFiltrarPagar) {
-      btnFiltrarPagar.onclick = () => {
-        state.pagarBusca = container.querySelector('#pagar-busca').value;
-        state.pagarStatus = container.querySelector('#pagar-status').value;
-        state.pagarCategoriaId = container.querySelector('#pagar-categoria').value;
-        state.pagarDataInicio = container.querySelector('#pagar-inicio').value;
-        state.pagarDataFim = container.querySelector('#pagar-fim').value;
-        carregarDados();
-      };
-    }
-
-    const btnFiltrarReceber = container.querySelector('#btn-filtrar-receber');
-    if (btnFiltrarReceber) {
-      btnFiltrarReceber.onclick = () => {
-        state.receberBusca = container.querySelector('#receber-busca').value;
-        state.receberStatus = container.querySelector('#receber-status').value;
-        state.receberDataInicio = container.querySelector('#receber-inicio').value;
-        state.receberDataFim = container.querySelector('#receber-fim').value;
-        carregarDados();
-      };
-    }
-
-    const btnFiltrarCaixa = container.querySelector('#btn-filtrar-caixa');
-    if (btnFiltrarCaixa) {
-      btnFiltrarCaixa.onclick = () => {
-        state.caixaContaId = container.querySelector('#caixa-conta').value;
-        state.caixaDataInicio = container.querySelector('#caixa-inicio').value;
-        state.caixaDataFim = container.querySelector('#caixa-fim').value;
-        carregarDados();
-      };
-    }
+    container.querySelector('#form-filtro-caixa')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.caixaContaId = container.querySelector('#caixa-conta').value;
+      state.caixaDataInicio = container.querySelector('#caixa-inicio').value;
+      state.caixaDataFim = container.querySelector('#caixa-fim').value;
+      carregarDados();
+    });
 
     container.querySelectorAll('.btn-baixa-despesa').forEach((btn) => {
       btn.onclick = () => {
@@ -1014,9 +1061,9 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
         const motivo = prompt('Motivo do estorno:');
         if (!motivo) return;
         try {
-          await apiFetch(`/financeiro/despesas/${btn.dataset.id}/estornar`, {
+          await apiFetch(`/api/financeiro/despesas/${btn.dataset.id}/estornar`, {
             method: 'POST',
-            body: { motivo },
+            body: JSON.stringify({ motivo }),
           });
           state.sucesso = 'Despesa estornada.';
           await carregarDados();
@@ -1030,6 +1077,19 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
       btn.onclick = () => {
         const conta = state.contasAReceber[Number(btn.dataset.idx)];
         if (conta) abrirModalBaixaReceber(conta);
+      };
+    });
+
+    container.querySelectorAll('.btn-excluir-conta').forEach((btn) => {
+      btn.onclick = async () => {
+        if (!confirm('Deseja remover esta conta financeira?')) return;
+        try {
+          await apiFetch(`/api/financeiro/contas/${btn.dataset.id}`, { method: 'DELETE' });
+          state.sucesso = 'Conta removida.';
+          await carregarDados();
+        } catch (err) {
+          alert(err.message || 'Erro ao remover conta.');
+        }
       };
     });
   }

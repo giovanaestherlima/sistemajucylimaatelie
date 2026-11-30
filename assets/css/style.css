@@ -38,7 +38,7 @@ html {
   background-color: var(--creme);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100%;
 }
 
@@ -46,7 +46,7 @@ body {
   margin: 0;
   min-height: 100vh;
   background-color: var(--creme);
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100%;
 }
 
@@ -222,6 +222,10 @@ textarea:user-invalid {
   padding: 1.25rem 1rem;
   border-inline-end: 1px solid rgba(246, 242, 232, 0.12);
   min-width: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
 }
 
 .sidebar-logo-box {
@@ -495,12 +499,15 @@ tr.row-clickable:focus-visible {
   padding: 0.7rem 0.95rem;
 }
 
-/* Ajuste responsivo para Tablets (até 1280px, cobrindo tablets de 11" na horizontal e vertical) */
-@media (max-width: 1280px) {
+/* Ajuste responsivo para Tablets e Celulares */
+@media (max-width: 900px) {
   .app-layout {
     grid-template-columns: 1fr;
   }
   .sidebar {
+    position: static;
+    height: auto;
+    overflow-y: visible;
     padding: 0.65rem 1rem;
     flex-direction: row;
     align-items: center;

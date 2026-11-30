@@ -1,23 +1,22 @@
 import { apiFetch, escHtml } from '../api.js';
 
-const MODULOS_DISPONIVEIS = [
-  { id: 'ORCAMENTOS', nome: 'Orçamentos e OS' },
-  { id: 'PRODUCAO', nome: 'Em Produção' },
-  { id: 'PRODUTOS', nome: 'Produtos e Estoque' },
-  { id: 'CADASTROS', nome: 'Cadastros' },
-  { id: 'FINANCEIRO', nome: 'Financeiro (Contas)' },
-  { id: 'CAIXA', nome: 'Caixa e Bancos' },
-  { id: 'FISCAL', nome: 'Configurações Fiscais' },
-  { id: 'PERMISSOES', nome: 'Permissões e Usuários' },
+const MODULOS_CONFIG = [
+  { chave: 'atendimentos', nome: 'Orçamentos e Ordens de Serviço' },
+  { chave: 'producao', nome: 'Em Produção (Costura)' },
+  { chave: 'produtos', nome: 'Produtos (Vendas e Estoque)' },
+  { chave: 'clientes', nome: 'Cadastros (Clientes, Costureiras, Credores)' },
+  { chave: 'despesas', nome: 'Financeiro (Contas a pagar / receber)' },
+  { chave: 'financeiro', nome: 'Caixa e Bancos' },
+  { chave: 'fiscal', nome: 'Módulo Fiscal' },
 ];
 
-const PAPEIS = ['ADMIN', 'ATENDENTE', 'COSTUREIRA', 'FINANCEIRO'];
+const PAPEIS = ['ADMIN', 'GERENTE', 'ATENDENTE'];
 
 export function renderPermissoesPage(container, appState, modoInicial = 'PERMISSOES', helpers = {}) {
   const isFiscal = modoInicial === 'FISCAL';
 
   const state = {
-    tab: isFiscal ? 'FISCAL' : 'PERMISSOES', // 'PERMISSOES' | 'USUARIOS' | 'FISCAL'
+    tab: isFiscal ? 'FISCAL' : 'PERMISSOES',
     permissoesPorPapel: {},
     usuarios: [],
     fiscal: {
@@ -34,25 +33,25 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
       cep_emitente: '',
     },
     carregando: false,
-    erro: '',
-    sucesso: '',
+    erro: null,
+    sucesso: null,
   };
 
   async function carregar() {
     state.carregando = true;
-    state.erro = '';
+    state.erro = null;
     render();
     try {
       if (isFiscal) {
-        const res = await apiFetch('/fiscal/config');
-        state.fiscal = { ...state.fiscal, ...(res.config || res) };
+        const res = await apiFetch('/api/fiscal/config');
+        state.fiscal = { ...state.fiscal, ...(res.config || res || {}) };
       } else {
         const [permRes, usrRes] = await Promise.all([
-          apiFetch('/permissoes'),
-          apiFetch('/usuarios'),
+          apiFetch('/api/permissoes'),
+          apiFetch('/api/usuarios'),
         ]);
-        state.permissoesPorPapel = permRes.permissoes || permRes || {};
-        state.usuarios = usrRes.usuarios || [];
+        state.permissoesPorPapel = permRes?.permissoes || permRes || {};
+        state.usuarios = Array.isArray(usrRes) ? usrRes : usrRes?.usuarios || [];
       }
     } catch (err) {
       state.erro = err.message || 'Erro ao carregar configurações.';
@@ -65,59 +64,67 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
   function renderFiscal() {
     const f = state.fiscal;
     return `
-      <div class="page-header">
+      <header style="margin-block-end:1.25rem;">
+        <h1 style="margin:0;font-size:1.75rem;">Fiscal</h1>
+        <p style="margin:0.2rem 0 0;color:var(--texto-secundario);font-size:0.92rem;">
+          Dados do ateliê usados nos orçamentos, recibos e configuração fiscal
+        </p>
+      </header>
+
+      <div class="card card-salvia" style="margin-block-end:1.25rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;">
         <div>
-          <h2>Dados do Ateliê e Fiscal</h2>
-          <p class="subtitle">Informações usadas nos orçamentos, recibos e configuração fiscal</p>
+          <strong style="color:var(--verde-profundo);">Status da emissão fiscal:</strong>
+          <span>${f.fiscal_habilitado ? 'Ativa' : 'Desativada (apenas recibo e orçamento)'}</span>
         </div>
+        <span class="badge ${f.fiscal_habilitado ? 'badge-pronto' : 'badge-orcamento'}">${f.fiscal_habilitado ? 'Ativo' : 'Off'}</span>
       </div>
 
       <div class="card">
-        <form id="form-fiscal" style="display:grid;gap:14px">
-          <div style="display:flex;align-items:center;gap:10px">
-            <input type="checkbox" id="fisc-hab" ${f.fiscal_habilitado ? 'checked' : ''} />
-            <label for="fisc-hab" style="margin:0;font-weight:600">Habilitar emissão fiscal integrada</label>
+        <form id="form-fiscal" style="display:grid;gap:0.9rem;">
+          <div style="display:flex;align-items:center;gap:0.6rem;">
+            <input type="checkbox" id="fisc-hab" style="width:auto;min-height:auto;" ${f.fiscal_habilitado ? 'checked' : ''} />
+            <label for="fisc-hab" style="margin:0;">Habilitar emissão fiscal integrada</label>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-            <div class="form-group">
+          <div class="grid-2">
+            <div>
               <label>Nome Fantasia</label>
-              <input type="text" id="fisc-fantasia" class="form-control" value="${escHtml(f.nome_fantasia || '')}" />
+              <input type="text" id="fisc-fantasia" value="${escHtml(f.nome_fantasia || '')}" />
             </div>
-            <div class="form-group">
+            <div>
               <label>Razão Social</label>
-              <input type="text" id="fisc-razao" class="form-control" value="${escHtml(f.razao_social || '')}" />
+              <input type="text" id="fisc-razao" value="${escHtml(f.razao_social || '')}" />
             </div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
-            <div class="form-group">
+          <div class="grid-3">
+            <div>
               <label>CNPJ</label>
-              <input type="text" id="fisc-cnpj" class="form-control" value="${escHtml(f.cnpj || '')}" />
+              <input type="text" id="fisc-cnpj" value="${escHtml(f.cnpj || '')}" />
             </div>
-            <div class="form-group">
+            <div>
               <label>Telefone / WhatsApp</label>
-              <input type="text" id="fisc-tel" class="form-control" value="${escHtml(f.telefone_emitente || '')}" />
+              <input type="text" id="fisc-tel" value="${escHtml(f.telefone_emitente || '')}" />
             </div>
-            <div class="form-group">
+            <div>
               <label>Instagram</label>
-              <input type="text" id="fisc-ig" class="form-control" value="${escHtml(f.instagram_emitente || '')}" />
+              <input type="text" id="fisc-ig" value="${escHtml(f.instagram_emitente || '')}" />
             </div>
           </div>
-          <div style="display:grid;grid-template-columns:2fr 1fr 100px;gap:12px">
-            <div class="form-group">
+          <div class="grid-3">
+            <div>
               <label>Endereço</label>
-              <input type="text" id="fisc-end" class="form-control" value="${escHtml(f.endereco_emitente || '')}" />
+              <input type="text" id="fisc-end" value="${escHtml(f.endereco_emitente || '')}" />
             </div>
-            <div class="form-group">
+            <div>
               <label>Cidade</label>
-              <input type="text" id="fisc-cid" class="form-control" value="${escHtml(f.cidade_emitente || '')}" />
+              <input type="text" id="fisc-cid" value="${escHtml(f.cidade_emitente || '')}" />
             </div>
-            <div class="form-group">
+            <div>
               <label>UF</label>
-              <input type="text" id="fisc-uf" class="form-control" maxlength="2" value="${escHtml(f.uf_emitente || '')}" />
+              <input type="text" id="fisc-uf" maxlength="2" value="${escHtml(f.uf_emitente || '')}" />
             </div>
           </div>
-          <div style="display:flex;justify-content:flex-end">
-            <button type="submit" class="btn btn-primary">Salvar configurações</button>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="submit" class="btn btn-primario">Salvar configurações</button>
           </div>
         </form>
       </div>
@@ -126,43 +133,42 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
 
   function renderPermissoes() {
     return `
-      <div class="page-header">
-        <div>
-          <h2>Permissões e Usuários</h2>
-          <p class="subtitle">Controle de acesso por perfil e cadastro de usuários do sistema</p>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center">
-          <div class="tabs-pill">
-            <button type="button" class="tab-btn ${state.tab === 'PERMISSOES' ? 'active' : ''}" data-tab="PERMISSOES">Permissões por perfil</button>
-            <button type="button" class="tab-btn ${state.tab === 'USUARIOS' ? 'active' : ''}" data-tab="USUARIOS">Usuários</button>
+      <header style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;margin-block-end:1.25rem;">
+        <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+          <h1 style="margin:0;font-size:1.75rem;">Permissões</h1>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm ${state.tab === 'PERMISSOES' ? 'btn-primario' : 'btn-secundario'}" data-tab="PERMISSOES">Permissões por perfil</button>
+            <button type="button" class="btn btn-sm ${state.tab === 'USUARIOS' ? 'btn-primario' : 'btn-secundario'}" data-tab="USUARIOS">Usuários</button>
           </div>
-          ${state.tab === 'USUARIOS' ? '<button type="button" class="btn btn-primary" id="btn-novo-usuario">Novo usuário</button>' : ''}
         </div>
-      </div>
+        <div>
+          ${state.tab === 'USUARIOS' ? '<button type="button" id="btn-novo-usuario" class="btn btn-primario">Novo usuário</button>' : ''}
+        </div>
+      </header>
 
       ${
         state.tab === 'PERMISSOES'
           ? `
         <div class="card">
-          <div class="table-responsive">
-            <table class="table">
+          <div class="table-wrap">
+            <table>
               <thead>
                 <tr>
                   <th>Módulo</th>
-                  ${PAPEIS.map((p) => `<th class="text-center">${p}</th>`).join('')}
+                  ${PAPEIS.map((p) => `<th style="text-align:center;">${p}</th>`).join('')}
                 </tr>
               </thead>
               <tbody>
-                ${MODULOS_DISPONIVEIS.map(
+                ${MODULOS_CONFIG.map(
                   (m) => `
                   <tr>
                     <td><strong>${escHtml(m.nome)}</strong></td>
                     ${PAPEIS.map((papel) => {
-                      const ativos = state.permissoesPorPapel[papel] || [];
-                      const checked = papel === 'ADMIN' || ativos.includes(m.id);
+                      const mapa = state.permissoesPorPapel[papel] || {};
+                      const checked = papel === 'ADMIN' || Boolean(mapa[m.chave]);
                       return `
-                        <td class="text-center">
-                          <input type="checkbox" class="chk-perm" data-papel="${papel}" data-modulo="${m.id}" ${checked ? 'checked' : ''} ${papel === 'ADMIN' ? 'disabled' : ''} />
+                        <td style="text-align:center;">
+                          <input type="checkbox" class="chk-perm" data-papel="${papel}" data-modulo="${m.chave}" style="width:auto;min-height:auto;" ${checked ? 'checked' : ''} ${papel === 'ADMIN' ? 'disabled' : ''} />
                         </td>
                       `;
                     }).join('')}
@@ -172,15 +178,15 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
               </tbody>
             </table>
           </div>
-          <div style="margin-top:14px;display:flex;justify-content:flex-end">
-            <button type="button" class="btn btn-primary" id="btn-salvar-permissoes">Salvar permissões</button>
+          <div style="margin-block-start:1rem;display:flex;justify-content:flex-end;">
+            <button type="button" id="btn-salvar-permissoes" class="btn btn-primario">Salvar permissões</button>
           </div>
         </div>
       `
           : `
         <div class="card">
-          <div class="table-responsive">
-            <table class="table">
+          <div class="table-wrap">
+            <table>
               <thead>
                 <tr>
                   <th>Nome</th>
@@ -192,29 +198,33 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
                 </tr>
               </thead>
               <tbody>
-                ${state.usuarios
-                  .map(
-                    (u) => `
-                    <tr>
-                      <td><strong>${escHtml(u.nome)}</strong></td>
-                      <td><code>${escHtml(u.username || u.email || '—')}</code></td>
-                      <td><span class="badge badge-info">${escHtml(u.papel)}</span></td>
-                      <td>${escHtml(u.cargo || '—')}</td>
-                      <td><span class="badge ${Number(u.ativo) ? 'badge-success' : 'badge-danger'}">${Number(u.ativo) ? 'Ativo' : 'Inativo'}</span></td>
-                      <td>
-                        <div style="display:flex;gap:6px">
-                          <button type="button" class="btn btn-sm btn-secondary btn-editar-usuario" data-id="${u.id}">Editar</button>
-                          ${
-                            String(u.id) !== String(appState.usuario?.id)
-                              ? `<button type="button" class="btn btn-sm btn-danger btn-excluir-usuario" data-id="${u.id}">Excluir</button>`
-                              : ''
-                          }
-                        </div>
-                      </td>
-                    </tr>
-                  `,
-                  )
-                  .join('')}
+                ${
+                  state.usuarios.length === 0
+                    ? '<tr><td colspan="6" style="text-align:center;color:var(--texto-secundario);">Nenhum usuário encontrado.</td></tr>'
+                    : state.usuarios
+                        .map(
+                          (u) => `
+                        <tr>
+                          <td><strong>${escHtml(u.nome)}</strong></td>
+                          <td><code>${escHtml(u.username || u.email || '—')}</code></td>
+                          <td><span class="badge badge-aprovado">${escHtml(u.papel)}</span></td>
+                          <td>${escHtml(u.cargo || '—')}</td>
+                          <td><span class="badge ${Number(u.ativo) ? 'badge-pronto' : 'badge-cancelado'}">${Number(u.ativo) ? 'Ativo' : 'Inativo'}</span></td>
+                          <td>
+                            <div style="display:flex;gap:0.4rem;">
+                              <button type="button" class="btn btn-sm btn-secundario btn-editar-usuario" data-id="${u.id}">Editar</button>
+                              ${
+                                String(u.id) !== String(appState.usuario?.id)
+                                  ? `<button type="button" class="btn btn-sm btn-perigo btn-excluir-usuario" data-id="${u.id}">Excluir</button>`
+                                  : ''
+                              }
+                            </div>
+                          </td>
+                        </tr>
+                      `,
+                        )
+                        .join('')
+                }
               </tbody>
             </table>
           </div>
@@ -226,70 +236,78 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
 
   function abrirModalUsuario(usuario = null) {
     const isEdit = Boolean(usuario);
-    const modal = document.createElement('div');
-    modal.className = 'modal-backdrop';
-    modal.innerHTML = `
-      <div class="modal" style="max-width:480px">
-        <div class="modal-header">
-          <h3>${isEdit ? 'Editar usuário' : 'Novo usuário'}</h3>
-          <button type="button" class="modal-close">&times;</button>
+    const dlg = document.createElement('dialog');
+    dlg.style.maxWidth = '500px';
+    dlg.innerHTML = `
+      <form id="form-usuario" style="padding:1.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:1rem;">
+          <h2 style="margin:0;font-size:1.3rem;">${isEdit ? 'Editar usuário' : 'Novo usuário'}</h2>
+          <button type="button" id="dlg-fechar" class="btn btn-secundario btn-sm">Fechar</button>
         </div>
-        <form id="form-usuario">
-          <div class="modal-body" style="display:grid;gap:12px">
-            <div class="form-group">
-              <label>Nome completo</label>
-              <input type="text" id="usr-nome" class="form-control" required value="${escHtml(usuario?.nome || '')}" />
+        <div style="display:grid;gap:0.85rem;">
+          <div>
+            <label>Nome completo</label>
+            <input type="text" id="usr-nome" required value="${escHtml(usuario?.nome || '')}" />
+          </div>
+          <div>
+            <label>Nome de usuário (para login)</label>
+            <input type="text" id="usr-username" required value="${escHtml(usuario?.username || '')}" />
+          </div>
+          <div class="grid-2">
+            <div>
+              <label>Papel</label>
+              <select id="usr-papel">
+                ${PAPEIS.map((p) => `<option value="${p}" ${usuario?.papel === p ? 'selected' : ''}>${p}</option>`).join('')}
+              </select>
             </div>
-            <div class="form-group">
-              <label>Nome de usuário (para login)</label>
-              <input type="text" id="usr-username" class="form-control" required value="${escHtml(usuario?.username || '')}" />
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-              <div class="form-group">
-                <label>Papel</label>
-                <select id="usr-papel" class="form-control">
-                  ${PAPEIS.map((p) => `<option value="${p}" ${usuario?.papel === p ? 'selected' : ''}>${p}</option>`).join('')}
-                </select>
-              </div>
-              <div class="form-group">
-                <label>Cargo (opcional)</label>
-                <input type="text" id="usr-cargo" class="form-control" value="${escHtml(usuario?.cargo || '')}" />
-              </div>
-            </div>
-            <div class="form-group">
-              <label>${isEdit ? 'Nova senha (deixe em branco para manter)' : 'Senha'}</label>
-              <input type="password" id="usr-senha" class="form-control" ${isEdit ? '' : 'required'} />
+            <div>
+              <label>Cargo (opcional)</label>
+              <input type="text" id="usr-cargo" value="${escHtml(usuario?.cargo || '')}" />
             </div>
           </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary modal-cancel">Cancelar</button>
-            <button type="submit" class="btn btn-primary">Salvar</button>
+          <div>
+            <label>${isEdit ? 'Nova senha (deixe em branco para manter)' : 'Senha'}</label>
+            <input type="password" id="usr-senha" ${isEdit ? '' : 'required'} />
           </div>
-        </form>
-      </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:0.65rem;margin-block-start:1.25rem;">
+          <button type="button" id="dlg-cancel" class="btn btn-secundario">Cancelar</button>
+          <button type="submit" class="btn btn-primario">Salvar</button>
+        </div>
+      </form>
     `;
-    document.body.appendChild(modal);
-    const fechar = () => modal.remove();
-    modal.querySelector('.modal-close').onclick = fechar;
-    modal.querySelector('.modal-cancel').onclick = fechar;
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    const fechar = () => {
+      dlg.close();
+      dlg.remove();
+    };
+    dlg.querySelector('#dlg-fechar').onclick = fechar;
+    dlg.querySelector('#dlg-cancel').onclick = fechar;
 
-    modal.querySelector('#form-usuario').onsubmit = async (e) => {
+    dlg.querySelector('#form-usuario').onsubmit = async (e) => {
       e.preventDefault();
       try {
         const payload = {
-          nome: modal.querySelector('#usr-nome').value.trim(),
-          username: modal.querySelector('#usr-username').value.trim(),
-          papel: modal.querySelector('#usr-papel').value,
-          cargo: modal.querySelector('#usr-cargo').value.trim(),
+          nome: dlg.querySelector('#usr-nome').value.trim(),
+          username: dlg.querySelector('#usr-username').value.trim(),
+          papel: dlg.querySelector('#usr-papel').value,
+          cargo: dlg.querySelector('#usr-cargo').value.trim(),
         };
-        const senha = modal.querySelector('#usr-senha').value;
+        const senha = dlg.querySelector('#usr-senha').value;
         if (senha) payload.senha = senha;
 
         if (isEdit) {
-          await apiFetch(`/usuarios/${usuario.id}`, { method: 'PUT', body: payload });
+          await apiFetch(`/api/usuarios/${usuario.id}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+          });
           state.sucesso = 'Usuário atualizado.';
         } else {
-          await apiFetch('/usuarios', { method: 'POST', body: payload });
+          await apiFetch('/api/usuarios', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
           state.sucesso = 'Usuário criado.';
         }
         fechar();
@@ -303,15 +321,17 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
 
   function render() {
     container.innerHTML = `
-      ${state.erro ? `<div class="alert alert-danger" style="margin-bottom:14px">${escHtml(state.erro)}</div>` : ''}
-      ${state.sucesso ? `<div class="alert alert-success" style="margin-bottom:14px">${escHtml(state.sucesso)}</div>` : ''}
-      ${
-        state.carregando
-          ? '<div class="card"><p class="text-muted">Carregando...</p></div>'
-          : isFiscal
-            ? renderFiscal()
-            : renderPermissoes()
-      }
+      <div>
+        ${state.erro ? `<div role="alert" style="background:var(--cor-perigo-bg);color:var(--cor-perigo);padding:0.85rem 1rem;border-radius:10px;margin-block-end:1rem;font-weight:600;">${escHtml(state.erro)}</div>` : ''}
+        ${state.sucesso ? `<div role="status" style="background:var(--cor-sucesso-bg);color:var(--cor-sucesso);padding:0.85rem 1rem;border-radius:10px;margin-block-end:1rem;font-weight:600;">${escHtml(state.sucesso)}</div>` : ''}
+        ${
+          state.carregando
+            ? '<div class="card"><p style="color:var(--texto-secundario);">Carregando...</p></div>'
+            : isFiscal
+              ? renderFiscal()
+              : renderPermissoes()
+        }
+      </div>
     `;
 
     const formFiscal = container.querySelector('#form-fiscal');
@@ -319,9 +339,9 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
       formFiscal.onsubmit = async (e) => {
         e.preventDefault();
         try {
-          await apiFetch('/fiscal/config', {
+          await apiFetch('/api/fiscal/config', {
             method: 'PUT',
-            body: {
+            body: JSON.stringify({
               fiscal_habilitado: container.querySelector('#fisc-hab').checked,
               nome_fantasia: container.querySelector('#fisc-fantasia').value.trim(),
               razao_social: container.querySelector('#fisc-razao').value.trim(),
@@ -331,10 +351,11 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
               endereco_emitente: container.querySelector('#fisc-end').value.trim(),
               cidade_emitente: container.querySelector('#fisc-cid').value.trim(),
               uf_emitente: container.querySelector('#fisc-uf').value.trim().toUpperCase(),
-            },
+            }),
           });
           state.sucesso = 'Configurações salvas com sucesso.';
           await carregar();
+          if (helpers.recarregarSessao) helpers.recarregarSessao();
         } catch (err) {
           state.erro = err.message || 'Erro ao salvar configurações.';
           render();
@@ -342,10 +363,10 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
       };
     }
 
-    container.querySelectorAll('.tab-btn[data-tab]').forEach((btn) => {
+    container.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.onclick = () => {
         state.tab = btn.dataset.tab;
-        state.sucesso = '';
+        state.sucesso = null;
         render();
       };
     });
@@ -356,12 +377,13 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
         try {
           for (const papel of PAPEIS) {
             if (papel === 'ADMIN') continue;
-            const modulos = Array.from(container.querySelectorAll(`.chk-perm[data-papel="${papel}"]:checked`)).map(
-              (el) => el.dataset.modulo,
-            );
-            await apiFetch('/permissoes', {
+            const modulos = {};
+            container.querySelectorAll(`.chk-perm[data-papel="${papel}"]`).forEach((el) => {
+              modulos[el.dataset.modulo] = el.checked;
+            });
+            await apiFetch('/api/permissoes', {
               method: 'PUT',
-              body: { papel, modulos },
+              body: JSON.stringify({ papel, modulos }),
             });
           }
           state.sucesso = 'Permissões salvas com sucesso.';
@@ -373,8 +395,7 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
       };
     }
 
-    const btnNovoUsr = container.querySelector('#btn-novo-usuario');
-    if (btnNovoUsr) btnNovoUsr.onclick = () => abrirModalUsuario();
+    container.querySelector('#btn-novo-usuario')?.addEventListener('click', () => abrirModalUsuario());
 
     container.querySelectorAll('.btn-editar-usuario').forEach((btn) => {
       btn.onclick = () => {
@@ -387,7 +408,7 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
       btn.onclick = async () => {
         if (!confirm('Deseja realmente excluir este usuário?')) return;
         try {
-          await apiFetch(`/usuarios/${btn.dataset.id}`, { method: 'DELETE' });
+          await apiFetch(`/api/usuarios/${btn.dataset.id}`, { method: 'DELETE' });
           state.sucesso = 'Usuário excluído.';
           await carregar();
         } catch (err) {
