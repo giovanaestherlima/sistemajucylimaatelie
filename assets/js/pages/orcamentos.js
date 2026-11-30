@@ -14,6 +14,7 @@ import {
   compartilharOuAbrirPdf,
   compartilharWhatsAppDocumento,
   lerArquivoComoDataUrl,
+  abrirComprovanteModal,
 } from '../api.js';
 
 export function renderOrcamentosPage(container, appState, helpers) {
@@ -517,7 +518,7 @@ export function renderOrcamentosPage(container, appState, helpers) {
     container.querySelectorAll('[data-ver-comp]').forEach((btn) => {
       btn.onclick = () => {
         const pg = (at.pagamentos || []).find((x) => String(x.id) === btn.dataset.verComp);
-        if (pg?.comprovante_url) window.open(pg.comprovante_url, '_blank');
+        if (pg?.comprovante_url) abrirComprovanteModal(pg.comprovante_url, pg.comprovante_nome || 'Comprovante de recebimento');
       };
     });
     container.querySelectorAll('[data-estornar-pg]').forEach((btn) => {

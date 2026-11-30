@@ -7,6 +7,7 @@ import {
   formatarDataBR,
   hojeISO,
   lerArquivoComoDataUrl,
+  abrirComprovanteModal,
   gerarChaveIdempotencia,
 } from '../api.js';
 
@@ -276,7 +277,7 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                                   <summary aria-label="Mais ações" style="min-height:32px;min-width:32px;padding:0.2rem 0.45rem;">⋮</summary>
                                   <div class="kebab-dropdown">
                                     <button type="button" class="kebab-item btn-editar-despesa" data-id="${d.id}">Editar</button>
-                                    ${d.comprovante_url ? `<a href="${escHtml(d.comprovante_url)}" target="_blank" rel="noopener" class="kebab-item" style="text-decoration:none;">Ver comprovante</a>` : ''}
+                                    ${d.comprovante_url ? `<button type="button" class="kebab-item btn-ver-comp-despesa" data-id="${d.id}">Ver comprovante</button>` : ''}
                                     <button type="button" class="kebab-item btn-comp-despesa" data-id="${d.id}">${d.comprovante_url ? 'Trocar comprovante' : 'Anexar comprovante'}</button>
                                     ${podeEstornar ? `<button type="button" class="kebab-item kebab-item-perigo btn-estornar-despesa" data-id="${d.id}">Estornar</button>` : ''}
                                   </div>
@@ -393,7 +394,7 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                                   <summary aria-label="Mais ações" style="min-height:32px;min-width:32px;padding:0.2rem 0.45rem;">⋮</summary>
                                   <div class="kebab-dropdown">
                                     <button type="button" class="kebab-item btn-editar-receber" data-idx="${idx}">Editar</button>
-                                    ${c.comprovante_url ? `<a href="${escHtml(c.comprovante_url)}" target="_blank" rel="noopener" class="kebab-item" style="text-decoration:none;">Ver comprovante</a>` : ''}
+                                    ${c.comprovante_url ? `<button type="button" class="kebab-item btn-ver-comp-receber" data-idx="${idx}">Ver comprovante</button>` : ''}
                                     ${c.ultimo_pagamento_id ? `<button type="button" class="kebab-item btn-comp-receber" data-idx="${idx}">${c.comprovante_url ? 'Trocar comprovante' : 'Anexar comprovante'}</button>` : ''}
                                     ${c.ultimo_pagamento_id ? `<button type="button" class="kebab-item kebab-item-perigo btn-estornar-receber" data-idx="${idx}">Estornar</button>` : ''}
                                   </div>
@@ -1117,6 +1118,20 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
       };
       inp.click();
     }
+
+    container.querySelectorAll('.btn-ver-comp-despesa').forEach((btn) => {
+      btn.onclick = () => {
+        const d = state.despesas.find((x) => String(x.id) === String(btn.dataset.id));
+        if (d?.comprovante_url) abrirComprovanteModal(d.comprovante_url, d.comprovante_nome || `Comprovante - ${d.descricao}`);
+      };
+    });
+
+    container.querySelectorAll('.btn-ver-comp-receber').forEach((btn) => {
+      btn.onclick = () => {
+        const c = state.contasAReceber[Number(btn.dataset.idx)];
+        if (c?.comprovante_url) abrirComprovanteModal(c.comprovante_url, c.comprovante_nome || 'Comprovante de recebimento');
+      };
+    });
 
     container.querySelectorAll('.btn-comp-despesa').forEach((btn) => {
       btn.onclick = () => {

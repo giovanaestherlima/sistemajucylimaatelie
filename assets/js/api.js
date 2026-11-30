@@ -201,6 +201,63 @@ export function lerArquivoComoDataUrl(file) {
   });
 }
 
+export function abrirComprovanteModal(url, nome = 'Comprovante') {
+  if (!url) return;
+  let objectUrl = null;
+  let viewUrl = String(url);
+  const isPdf = /^data:application\/pdf/i.test(viewUrl) || /\.pdf(\?|$)/i.test(String(nome)) || /\.pdf(\?|$)/i.test(viewUrl);
+
+  if (viewUrl.startsWith('data:')) {
+    try {
+      const [meta, b64] = viewUrl.split(',');
+      const mimeMatch = meta.match(/^data:([^;]+)/i);
+      const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+      const bin = atob(b64 || '');
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: mime });
+      objectUrl = URL.createObjectURL(blob);
+      viewUrl = objectUrl;
+    } catch {
+      // mantém data URL como fallback para <img>
+    }
+  }
+
+  const dlg = document.createElement('dialog');
+  dlg.style.maxWidth = '820px';
+  dlg.innerHTML = `
+    <div style="padding:1.25rem;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;margin-block-end:1rem;">
+        <h2 style="margin:0;font-size:1.2rem;">${escHtml(nome || 'Comprovante')}</h2>
+        <div style="display:flex;gap:0.5rem;">
+          <a href="${escHtml(viewUrl)}" download="${escHtml(nome || 'comprovante')}" class="btn btn-secundario btn-sm">Baixar</a>
+          <a href="${escHtml(viewUrl)}" target="_blank" rel="noopener" class="btn btn-secundario btn-sm">Abrir em nova aba</a>
+          <button type="button" id="cmp-fechar" class="btn btn-primario btn-sm">Fechar</button>
+        </div>
+      </div>
+      <div style="background:var(--creme);border:1px solid var(--borda);border-radius:10px;padding:0.75rem;text-align:center;max-height:72vh;overflow:auto;">
+        ${
+          isPdf
+            ? `<iframe src="${escHtml(viewUrl)}" title="${escHtml(nome || 'Comprovante')}" style="width:100%;height:65vh;border:none;border-radius:6px;"></iframe>`
+            : `<img src="${escHtml(viewUrl)}" alt="${escHtml(nome || 'Comprovante')}" style="max-width:100%;max-height:68vh;object-fit:contain;border-radius:6px;" />`
+        }
+      </div>
+    </div>
+  `;
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  const fechar = () => {
+    dlg.close();
+    dlg.remove();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  };
+  dlg.querySelector('#cmp-fechar').onclick = fechar;
+  dlg.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    fechar();
+  });
+}
+
 export async function comprimirImagemProduto(file) {
   if (!file.type.startsWith('image/')) {
     throw new Error('Selecione uma imagem válida (JPG, PNG ou WebP).');
