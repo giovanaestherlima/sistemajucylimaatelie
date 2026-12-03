@@ -90,6 +90,10 @@ export function hojeISO() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+export function ehFormaCartao(forma) {
+  return /cr[eé]dito|d[eé]bito|cart[aã]o/i.test(`${forma?.nome || ''} ${forma?.tipo || ''}`);
+}
+
 export const LABELS_STATUS_ATENDIMENTO = {
   ORCAMENTO: 'Orçamento',
   APROVADO: 'Aprovado',

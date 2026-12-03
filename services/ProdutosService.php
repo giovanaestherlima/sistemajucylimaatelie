@@ -486,11 +486,22 @@ function registrarPagamentoVendaInterno(PDO $tx, array $params): void
         $fStmt->execute([$formaId]);
         $forma = $fStmt->fetch();
         $contaId = (int)($pg['conta_financeira_id'] ?? $forma['conta_destino_padrao_id'] ?? 1);
-        $taxaPct = isset($pg['taxa_percentual_override']) && $pg['taxa_percentual_override'] !== null
-            ? (float)$pg['taxa_percentual_override']
-            : (float)$forma['taxa_percentual'];
-
-        $calc = calcularTaxaPagamento($valor, $taxaPct);
+        if (isset($pg['taxa_centavos']) && $pg['taxa_centavos'] !== '' && $pg['taxa_centavos'] !== null) {
+            $taxaManual = max(0, min($valor, (int)$pg['taxa_centavos']));
+            $calc = [
+                'valor_bruto_centavos' => $valor,
+                'taxa_centavos' => $taxaManual,
+                'valor_liquido_centavos' => $valor - $taxaManual,
+            ];
+        } elseif (isset($pg['taxa_percentual_override']) && (float)$pg['taxa_percentual_override'] > 0) {
+            $calc = calcularTaxaPagamento($valor, (float)$pg['taxa_percentual_override']);
+        } else {
+            $calc = [
+                'valor_bruto_centavos' => $valor,
+                'taxa_centavos' => 0,
+                'valor_liquido_centavos' => $valor,
+            ];
+        }
         $dataBaixa = substr((string)($pg['data_baixa'] ?? date('Y-m-d')), 0, 10);
         $numRecibo = (int)$tx->query('SELECT COALESCE(MAX(numero_recibo), 0) FROM pagamentos_recebidos')->fetchColumn() + 1;
         $chaveItem = $chaveBase !== null ? "{$chaveBase}_{$idx}" : null;

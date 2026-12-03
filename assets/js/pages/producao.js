@@ -43,7 +43,7 @@ export function renderProducaoPage(container, appState, helpers) {
         apiFetch(`/api/atendimentos?${params.toString()}`),
         apiFetch('/api/costureiras'),
       ]);
-      lista = (ats || []).filter((a) => ['APROVADO', 'EM_PRODUCAO', 'PRONTO'].includes(a.status));
+      lista = (ats || []).filter((a) => a.status === 'EM_PRODUCAO');
       costureiras = (costs || []).filter((c) => c.ativo !== false);
     } catch (e) {
       erro = e.message;

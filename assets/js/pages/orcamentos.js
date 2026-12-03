@@ -15,6 +15,7 @@ import {
   compartilharWhatsAppDocumento,
   lerArquivoComoDataUrl,
   abrirComprovanteModal,
+  ehFormaCartao,
 } from '../api.js';
 
 export function renderOrcamentosPage(container, appState, helpers) {
@@ -946,7 +947,10 @@ export function renderOrcamentosPage(container, appState, helpers) {
 
           ${linhas
             .map(
-              (l, idx) => `
+              (l, idx) => {
+                const fSel = formas.find((f) => String(f.id) === String(l.forma_pagamento_id));
+                const mostraTaxa = ehFormaCartao(fSel);
+                return `
             <div style="background:var(--creme);padding:0.85rem;border-radius:10px;border:1px solid var(--borda-forte);margin-block-end:0.75rem;">
               <div class="grid-4">
                 <div>
@@ -975,7 +979,16 @@ export function renderOrcamentosPage(container, appState, helpers) {
                   <input type="text" data-b-val="${idx}" required value="${escHtml(l.valor_reais)}" />
                 </div>
               </div>
-            </div>`
+              ${
+                mostraTaxa
+                  ? `<div style="margin-block-start:0.65rem;max-width:240px;">
+                      <label style="font-size:0.84rem;">Taxa da máquina (R$ — opcional)</label>
+                      <input type="text" data-b-taxa="${idx}" placeholder="0,00 (em branco = sem taxa)" value="${escHtml(l.taxa_reais || '')}" />
+                    </div>`
+                  : ''
+              }
+            </div>`;
+              }
             )
             .join('')}
 
@@ -1015,6 +1028,9 @@ export function renderOrcamentosPage(container, appState, helpers) {
       dlg.querySelectorAll('[data-b-val]').forEach((i) => {
         i.oninput = (e) => { linhas[Number(i.dataset.bVal)].valor_reais = e.target.value; };
       });
+      dlg.querySelectorAll('[data-b-taxa]').forEach((i) => {
+        i.oninput = (e) => { linhas[Number(i.dataset.bTaxa)].taxa_reais = e.target.value; };
+      });
       dlg.querySelector('#m-b-comp').onchange = async (e) => {
         const f = e.target.files?.[0];
         if (!f) return;
@@ -1036,6 +1052,7 @@ export function renderOrcamentosPage(container, appState, helpers) {
               forma_pagamento_id: Number(l.forma_pagamento_id),
               conta_financeira_id: Number(l.conta_financeira_id),
               valor_bruto_centavos: reaisInputParaCentavos(l.valor_reais),
+              taxa_centavos: l.taxa_reais && l.taxa_reais.trim() ? reaisInputParaCentavos(l.taxa_reais) : 0,
               parcelas_cartao: Number(l.parcelas_cartao || 1),
               tipo_parcela: l.tipo_parcela,
               data_baixa: dataBaixa,

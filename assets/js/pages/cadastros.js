@@ -93,8 +93,10 @@ export function renderCadastrosPage(container, _appState, helpers) {
                     </div>
                   </td>
                   <td style="text-align:right;" data-stop="1">
-                    <button type="button" class="btn btn-secundario btn-sm" data-ed-cli="${c.id}">Editar</button>
-                    <button type="button" class="btn btn-primario btn-sm" data-orc-cli="${c.id}">Orçamento</button>
+                    <div style="display:flex;gap:0.4rem;align-items:center;justify-content:flex-end;flex-wrap:wrap;">
+                      <button type="button" class="btn btn-secundario btn-sm" data-ed-cli="${c.id}" style="min-height:32px;padding:0.25rem 0.65rem;font-size:0.82rem;">Editar</button>
+                      <button type="button" class="btn btn-primario btn-sm" data-orc-cli="${c.id}" style="min-height:32px;padding:0.25rem 0.65rem;font-size:0.82rem;">Orçamento</button>
+                    </div>
                   </td>
                 </tr>`
                 )

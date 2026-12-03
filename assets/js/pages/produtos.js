@@ -10,6 +10,7 @@ import {
   gerarChaveIdempotencia,
   comprimirImagemProduto,
   lerArquivoComoDataUrl,
+  ehFormaCartao,
   getToken,
 } from '../api.js';
 
@@ -553,6 +554,7 @@ export function renderProdutosPage(container, appState) {
     let formaId = String(formas[0]?.id || 1);
     let contaId = String(formas[0]?.conta_destino_padrao_id || contas[0]?.id || 1);
     let valorPagoReais = '';
+    let taxaVendaReais = '';
     let erroM = null;
 
     function calc() {
@@ -625,7 +627,12 @@ export function renderProdutosPage(container, appState) {
                   <div><label>Forma</label><select id="mv-forma">${formas.map((f) => `<option value="${f.id}" ${String(f.id) === formaId ? 'selected' : ''}>${escHtml(f.nome)}</option>`).join('')}</select></div>
                   <div><label>Conta</label><select id="mv-conta">${contas.map((c) => `<option value="${c.id}" ${String(c.id) === contaId ? 'selected' : ''}>${escHtml(c.nome)}</option>`).join('')}</select></div>
                   <div><label>Valor (R$)</label><input id="mv-vp" type="text" value="${escHtml(semCliente ? centavosParaReaisInput(total) : valorPagoReais)}" /></div>
-                </div>`
+                </div>
+                ${
+                  ehFormaCartao(formas.find((f) => String(f.id) === formaId))
+                    ? `<div style="margin-block-end:0.85rem;max-width:260px;"><label>Taxa da máquina (R$ — opcional)</label><input id="mv-taxa" type="text" placeholder="0,00 (em branco = sem taxa)" value="${escHtml(taxaVendaReais)}" /></div>`
+                    : ''
+                }`
               : ''
           }
 
@@ -675,16 +682,28 @@ export function renderProdutosPage(container, appState) {
       dlg.querySelector('#mv-dt').onchange = (e) => { descTipo = e.target.value; renderM(); };
       dlg.querySelector('#mv-dv')?.addEventListener('input', (e) => { descVal = e.target.value; atualizarTotalVendaDOM(); });
       dlg.querySelector('#mv-pg-chk').onchange = (e) => { pagoAgora = e.target.checked; if (pagoAgora && !valorPagoReais) valorPagoReais = centavosParaReaisInput(total); renderM(); };
-      dlg.querySelector('#mv-forma')?.addEventListener('change', (e) => { formaId = e.target.value; });
+      dlg.querySelector('#mv-forma')?.addEventListener('change', (e) => {
+        formaId = e.target.value;
+        const fObj = formas.find((f) => String(f.id) === String(formaId));
+        if (fObj?.conta_destino_padrao_id) contaId = String(fObj.conta_destino_padrao_id);
+        renderM();
+      });
       dlg.querySelector('#mv-conta')?.addEventListener('change', (e) => { contaId = e.target.value; });
       dlg.querySelector('#mv-vp')?.addEventListener('input', (e) => { valorPagoReais = e.target.value; });
+      dlg.querySelector('#mv-taxa')?.addEventListener('input', (e) => { taxaVendaReais = e.target.value; });
 
       dlg.querySelector('#m-v-form').onsubmit = async (e) => {
         e.preventDefault();
         try {
           const { descInf, total: tot } = calc();
           const pag = pagoAgora || semCliente
-            ? [{ forma_pagamento_id: Number(formaId), conta_financeira_id: Number(contaId), valor_centavos: semCliente ? tot : reaisInputParaCentavos(valorPagoReais), data_baixa: hojeISO() }]
+            ? [{
+                forma_pagamento_id: Number(formaId),
+                conta_financeira_id: Number(contaId),
+                valor_centavos: semCliente ? tot : reaisInputParaCentavos(valorPagoReais),
+                taxa_centavos: taxaVendaReais.trim() ? reaisInputParaCentavos(taxaVendaReais) : 0,
+                data_baixa: hojeISO(),
+              }]
             : [];
           const payload = {
             chave_idempotencia: gerarChaveIdempotencia('venda'),
@@ -730,9 +749,11 @@ export function renderProdutosPage(container, appState) {
     let formaId = String(formas[0]?.id || 1);
     let contaId = String(formas[0]?.conta_destino_padrao_id || contas[0]?.id || 1);
     let valReais = centavosParaReaisInput(v.saldo_centavos);
+    let taxaReais = '';
     let dataBaixa = hojeISO();
     let comp = null;
 
+    const fInicial = formas.find((f) => String(f.id) === formaId);
     dlg.innerHTML = `
       <form id="m-bv-form" style="padding:1.5rem;">
         <h2 style="margin:0 0 1rem;">Dar baixa — Venda #${v.numero_venda}</h2>
@@ -744,6 +765,10 @@ export function renderProdutosPage(container, appState) {
           <div><label>Forma</label><select id="bv-forma">${formas.map((f) => `<option value="${f.id}">${escHtml(f.nome)}</option>`).join('')}</select></div>
           <div><label>Conta</label><select id="bv-conta">${contas.map((c) => `<option value="${c.id}">${escHtml(c.nome)}</option>`).join('')}</select></div>
         </div>
+        <div id="bv-taxa-wrap" style="margin-block-end:0.75rem;display:${ehFormaCartao(fInicial) ? 'block' : 'none'};">
+          <label>Taxa da máquina (R$ — opcional)</label>
+          <input id="bv-taxa" type="text" placeholder="0,00 (em branco = sem taxa)" value="" />
+        </div>
         <div style="margin-block-end:1rem;"><label>Comprovante</label><input id="bv-comp" type="file" accept="image/*,.pdf" /></div>
         <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
           <button type="button" id="bv-cancel" class="btn btn-secundario">Cancelar</button>
@@ -754,7 +779,16 @@ export function renderProdutosPage(container, appState) {
     dlg.querySelector('#bv-cancel').onclick = () => dlg.close();
     dlg.querySelector('#bv-dt').onchange = (e) => { dataBaixa = e.target.value; };
     dlg.querySelector('#bv-val').oninput = (e) => { valReais = e.target.value; };
-    dlg.querySelector('#bv-forma').onchange = (e) => { formaId = e.target.value; };
+    dlg.querySelector('#bv-taxa').oninput = (e) => { taxaReais = e.target.value; };
+    dlg.querySelector('#bv-forma').onchange = (e) => {
+      formaId = e.target.value;
+      const fObj = formas.find((f) => String(f.id) === String(formaId));
+      if (fObj?.conta_destino_padrao_id) {
+        contaId = String(fObj.conta_destino_padrao_id);
+        dlg.querySelector('#bv-conta').value = contaId;
+      }
+      dlg.querySelector('#bv-taxa-wrap').style.display = ehFormaCartao(fObj) ? 'block' : 'none';
+    };
     dlg.querySelector('#bv-conta').onchange = (e) => { contaId = e.target.value; };
     dlg.querySelector('#bv-comp').onchange = async (e) => {
       if (e.target.files?.[0]) comp = await lerArquivoComoDataUrl(e.target.files[0]);
@@ -769,6 +803,7 @@ export function renderProdutosPage(container, appState) {
             forma_pagamento_id: Number(formaId),
             conta_financeira_id: Number(contaId),
             valor_centavos: reaisInputParaCentavos(valReais),
+            taxa_centavos: taxaReais.trim() ? reaisInputParaCentavos(taxaReais) : 0,
             data_baixa: dataBaixa,
             comprovante_url: comp?.url || null,
             comprovante_nome: comp?.nome || null,

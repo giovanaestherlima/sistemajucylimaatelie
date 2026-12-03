@@ -8,6 +8,7 @@ import {
   hojeISO,
   lerArquivoComoDataUrl,
   abrirComprovanteModal,
+  ehFormaCartao,
   gerarChaveIdempotencia,
 } from '../api.js';
 
@@ -831,6 +832,10 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
               ${state.formasPagamento.map((fp) => `<option value="${fp.id}">${escHtml(fp.nome)}</option>`).join('')}
             </select>
           </div>
+          <div id="rec-taxa-wrap" style="display:${ehFormaCartao(state.formasPagamento[0]) ? 'block' : 'none'};">
+            <label>Taxa da máquina (R$ — opcional)</label>
+            <input type="text" id="rec-taxa" placeholder="0,00 (em branco = sem taxa)" value="" />
+          </div>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:0.65rem;margin-block-start:1.25rem;">
           <button type="button" id="dlg-cancel" class="btn btn-secundario">Cancelar</button>
@@ -847,24 +852,22 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
     dlg.querySelector('#dlg-fechar').onclick = fechar;
     dlg.querySelector('#dlg-cancel').onclick = fechar;
 
-    dlg.querySelector('#desp-nova-cat')?.addEventListener('click', () => {
-      abrirModalNovaCategoria((novaCat) => {
-        const sel = dlg.querySelector('#desp-cat');
-        if (sel && novaCat?.id) {
-          const opt = document.createElement('option');
-          opt.value = String(novaCat.id);
-          opt.textContent = novaCat.nome;
-          sel.appendChild(opt);
-          sel.value = String(novaCat.id);
-        }
-      });
+    dlg.querySelector('#rec-forma')?.addEventListener('change', (e) => {
+      const fObj = state.formasPagamento.find((fp) => String(fp.id) === String(e.target.value));
+      if (fObj?.conta_destino_padrao_id) {
+        dlg.querySelector('#rec-conta').value = String(fObj.conta_destino_padrao_id);
+      }
+      dlg.querySelector('#rec-taxa-wrap').style.display = ehFormaCartao(fObj) ? 'block' : 'none';
     });
 
     dlg.querySelector('#form-baixa-rec').onsubmit = async (e) => {
       e.preventDefault();
       try {
+        const taxaStr = dlg.querySelector('#rec-taxa')?.value?.trim() || '';
+        const taxaCentavos = taxaStr ? reaisInputParaCentavos(taxaStr) : 0;
         const payload = {
           valor_centavos: reaisInputParaCentavos(dlg.querySelector('#rec-valor').value),
+          taxa_centavos: taxaCentavos,
           data_baixa: dlg.querySelector('#rec-data').value,
           conta_financeira_id: dlg.querySelector('#rec-conta').value,
           forma_pagamento_id: dlg.querySelector('#rec-forma').value,
@@ -873,7 +876,7 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
           await apiFetch(`/api/vendas-produtos/${conta.venda_produto_id}/baixa`, {
             method: 'POST',
             headers: { 'Idempotency-Key': gerarChaveIdempotencia() },
-            body: JSON.stringify(payload),
+            body: JSON.stringify({ linhas: [payload] }),
           });
         } else {
           await apiFetch(`/api/atendimentos/${conta.atendimento_id}/recebimentos`, {
