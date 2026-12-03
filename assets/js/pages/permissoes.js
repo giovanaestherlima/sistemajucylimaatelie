@@ -408,8 +408,8 @@ export function renderPermissoesPage(container, appState, modoInicial = 'PERMISS
       btn.onclick = async () => {
         if (!confirm('Deseja realmente excluir este usuário?')) return;
         try {
-          await apiFetch(`/api/usuarios/${btn.dataset.id}`, { method: 'DELETE' });
-          state.sucesso = 'Usuário excluído.';
+          const res = await apiFetch(`/api/usuarios/${btn.dataset.id}`, { method: 'DELETE' });
+          state.sucesso = res?.mensagem || 'Usuário excluído.';
           await carregar();
         } catch (err) {
           alert(err.message || 'Erro ao excluir usuário.');

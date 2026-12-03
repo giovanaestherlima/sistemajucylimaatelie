@@ -279,19 +279,29 @@ function excluirOuDesativarUsuario(PDO $pdo, int $id, int $adminId): array
         'SELECT
            (SELECT COUNT(*) FROM atendimentos WHERE criado_por_id = ?) +
            (SELECT COUNT(*) FROM atendimento_itens WHERE responsavel_id = ?) +
+           (SELECT COUNT(*) FROM atendimento_historico WHERE usuario_id = ?) +
            (SELECT COUNT(*) FROM lancamentos WHERE criado_por_id = ? OR beneficiario_id = ?) +
+           (SELECT COUNT(*) FROM lancamento_baixas WHERE criado_por_id = ? OR beneficiario_id = ?) +
+           (SELECT COUNT(*) FROM pagamentos_recebidos WHERE recebido_por_id = ?) +
+           (SELECT COUNT(*) FROM caixa_movimentos WHERE criado_por_id = ?) +
            (SELECT COUNT(*) FROM vendas_produtos WHERE vendedor_id = ?) AS total'
     );
-    $vinc->execute([$id, $id, $id, $id, $id]);
+    $vinc->execute([$id, $id, $id, $id, $id, $id, $id, $id, $id, $id]);
     $total = (int)$vinc->fetchColumn();
     if ($total > 0) {
         $pdo->prepare('UPDATE usuarios SET ativo = 0 WHERE id = ?')->execute([$id]);
         registrarAuditoria($pdo, $adminId, 'usuarios', $id, 'DESATIVAR_USUARIO');
         return ['acao' => 'DESATIVADO', 'mensagem' => 'Usuário desativado mantendo o histórico.'];
     }
-    $pdo->prepare('DELETE FROM usuarios WHERE id = ?')->execute([$id]);
-    registrarAuditoria($pdo, $adminId, 'usuarios', $id, 'EXCLUIR_USUARIO');
-    return ['acao' => 'EXCLUIDO', 'mensagem' => 'Usuário excluído permanentemente.'];
+    try {
+        $pdo->prepare('DELETE FROM usuarios WHERE id = ?')->execute([$id]);
+        registrarAuditoria($pdo, $adminId, 'usuarios', $id, 'EXCLUIR_USUARIO');
+        return ['acao' => 'EXCLUIDO', 'mensagem' => 'Usuário excluído permanentemente.'];
+    } catch (PDOException $e) {
+        $pdo->prepare('UPDATE usuarios SET ativo = 0 WHERE id = ?')->execute([$id]);
+        registrarAuditoria($pdo, $adminId, 'usuarios', $id, 'DESATIVAR_USUARIO');
+        return ['acao' => 'DESATIVADO', 'mensagem' => 'Usuário desativado mantendo o histórico.'];
+    }
 }
 
 function listarCostureiras(PDO $pdo): array
