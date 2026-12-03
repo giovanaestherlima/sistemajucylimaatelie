@@ -323,15 +323,63 @@ export function renderProdutosPage(container, appState) {
       };
     });
     container.querySelectorAll('[data-aj-p]').forEach((b) => {
-      b.onclick = async () => {
-        const deltaStr = window.prompt('Ajuste de quantidade (ex: +2 ou -1):');
-        if (!deltaStr) return;
-        const delta = parseInt(deltaStr, 10);
-        const motivo = window.prompt('Motivo do ajuste (ex: Reposição, Perda, Defeito):');
-        if (!motivo) return;
-        await apiFetch(`/api/produtos/${b.dataset.ajP}/estoque`, { method: 'POST', body: JSON.stringify({ delta, motivo }) });
-        sucesso = 'Estoque ajustado!';
-        await carregarTudo();
+      b.onclick = () => {
+        const prod = produtos.find((x) => String(x.id) === String(b.dataset.ajP));
+        const dlg = document.createElement('dialog');
+        dlg.style.maxWidth = '440px';
+        dlg.innerHTML = `
+          <form id="form-aj-est" style="padding:1.5rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:1rem;">
+              <h2 style="margin:0;font-size:1.25rem;">Ajustar estoque</h2>
+              <button type="button" id="aj-fechar" class="btn btn-secundario btn-sm">Fechar</button>
+            </div>
+            ${prod ? `<p style="margin:0 0 0.85rem;"><strong>${escHtml(prod.codigo)}</strong> — ${escHtml(prod.descricao)} (Atual: <strong>${prod.quantidade_atual}</strong>)</p>` : ''}
+            <div style="display:grid;gap:0.85rem;">
+              <div>
+                <label>Tipo de ajuste</label>
+                <select id="aj-tipo">
+                  <option value="ENTRADA">Entrada (+ adicionar peças)</option>
+                  <option value="SAIDA">Saída (- remover peças)</option>
+                </select>
+              </div>
+              <div>
+                <label>Quantidade</label>
+                <input type="number" id="aj-qtd" min="1" required value="1" />
+              </div>
+              <div>
+                <label>Motivo</label>
+                <input type="text" id="aj-motivo" required placeholder="Ex: Reposição, Produção própria, Perda" />
+              </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:0.65rem;margin-block-start:1.25rem;">
+              <button type="button" id="aj-cancel" class="btn btn-secundario">Cancelar</button>
+              <button type="submit" class="btn btn-primario">Salvar ajuste</button>
+            </div>
+          </form>
+        `;
+        document.body.appendChild(dlg);
+        dlg.showModal();
+        const fechar = () => { dlg.close(); dlg.remove(); };
+        dlg.querySelector('#aj-fechar').onclick = fechar;
+        dlg.querySelector('#aj-cancel').onclick = fechar;
+        dlg.querySelector('#form-aj-est').onsubmit = async (e) => {
+          e.preventDefault();
+          const tipo = dlg.querySelector('#aj-tipo').value;
+          const qtd = Math.max(1, parseInt(dlg.querySelector('#aj-qtd').value || '0', 10));
+          const delta = tipo === 'SAIDA' ? -qtd : qtd;
+          const motivo = dlg.querySelector('#aj-motivo').value.trim();
+          try {
+            await apiFetch(`/api/produtos/${b.dataset.ajP}/estoque`, {
+              method: 'POST',
+              body: JSON.stringify({ tipo, quantidade_delta: delta, motivo }),
+            });
+            fechar();
+            sucesso = 'Estoque ajustado!';
+            await carregarTudo();
+          } catch (err) {
+            alert(err.message || 'Erro ao ajustar estoque.');
+          }
+        };
       };
     });
     container.querySelectorAll('[data-del-p]').forEach((b) => {

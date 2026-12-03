@@ -369,7 +369,7 @@ function atualizarProduto(PDO $pdo, int $produtoId, array $input, int $usuarioId
 function ajustarEstoqueProduto(PDO $pdo, int $produtoId, array $input, int $usuarioId, string $papel): array
 {
     $tipo = strtoupper(trim((string)($input['tipo'] ?? 'AJUSTE')));
-    $delta = (int)($input['quantidade_delta'] ?? 0);
+    $delta = (int)($input['quantidade_delta'] ?? $input['delta'] ?? 0);
     $motivo = trim((string)($input['motivo'] ?? ''));
     if ($delta === 0 || $motivo === '') {
         throw new InvalidArgumentException('Informe a quantidade e o motivo obrigatório do ajuste.');
