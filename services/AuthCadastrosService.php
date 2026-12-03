@@ -596,6 +596,7 @@ function obterFichaCliente(PDO $pdo, int $clienteId): array
 
 function registrarMedidaCliente(PDO $pdo, int $clienteId, array $input, int $usuarioId): array
 {
+    $val = static fn(string $k) => isset($input[$k]) && $input[$k] !== '' ? $input[$k] : null;
     $stmt = $pdo->prepare(
         'INSERT INTO clientes_medidas (
             cliente_id, data_medicao, busto_cm, cintura_cm, quadril_cm, ombro_a_ombro_cm,
@@ -606,21 +607,66 @@ function registrarMedidaCliente(PDO $pdo, int $clienteId, array $input, int $usu
     $stmt->execute([
         $clienteId,
         $input['data_medicao'] ?? date('Y-m-d'),
-        $input['busto_cm'] !== '' ? ($input['busto_cm'] ?? null) : null,
-        $input['cintura_cm'] !== '' ? ($input['cintura_cm'] ?? null) : null,
-        $input['quadril_cm'] !== '' ? ($input['quadril_cm'] ?? null) : null,
-        $input['ombro_a_ombro_cm'] !== '' ? ($input['ombro_a_ombro_cm'] ?? null) : null,
-        $input['comprimento_braco_cm'] !== '' ? ($input['comprimento_braco_cm'] ?? null) : null,
-        $input['altura_corpo_cm'] !== '' ? ($input['altura_corpo_cm'] ?? null) : null,
-        $input['comprimento_calca_cm'] !== '' ? ($input['comprimento_calca_cm'] ?? null) : null,
-        $input['comprimento_vestido_cm'] !== '' ? ($input['comprimento_vestido_cm'] ?? null) : null,
+        $val('busto_cm'),
+        $val('cintura_cm'),
+        $val('quadril_cm'),
+        $val('ombro_a_ombro_cm'),
+        $val('comprimento_braco_cm'),
+        $val('altura_corpo_cm'),
+        $val('comprimento_calca_cm'),
+        $val('comprimento_vestido_cm'),
         isset($input['medidas_extras']) ? json_encode($input['medidas_extras'], JSON_UNESCAPED_UNICODE) : '{}',
-        $input['observacoes'] ?? null,
+        $val('observacoes'),
         $usuarioId,
     ]);
     $id = (int)$pdo->lastInsertId();
     $r = $pdo->prepare('SELECT * FROM clientes_medidas WHERE id = ?');
     $r->execute([$id]);
+    return $r->fetch();
+}
+
+function atualizarMedidaCliente(PDO $pdo, int $clienteId, int $medidaId, array $input, int $usuarioId): array
+{
+    $val = static fn(string $k) => isset($input[$k]) && $input[$k] !== '' ? $input[$k] : null;
+    $chk = $pdo->prepare('SELECT id FROM clientes_medidas WHERE id = ? AND cliente_id = ?');
+    $chk->execute([$medidaId, $clienteId]);
+    if (!$chk->fetch()) {
+        throw new RuntimeException('Medida não encontrada para este cliente.');
+    }
+    $stmt = $pdo->prepare(
+        'UPDATE clientes_medidas
+         SET data_medicao = ?,
+             busto_cm = ?,
+             cintura_cm = ?,
+             quadril_cm = ?,
+             ombro_a_ombro_cm = ?,
+             comprimento_braco_cm = ?,
+             altura_corpo_cm = ?,
+             comprimento_calca_cm = ?,
+             comprimento_vestido_cm = ?,
+             medidas_extras = ?,
+             observacoes = ?,
+             registrado_por_id = ?
+         WHERE id = ? AND cliente_id = ?'
+    );
+    $stmt->execute([
+        $input['data_medicao'] ?? date('Y-m-d'),
+        $val('busto_cm'),
+        $val('cintura_cm'),
+        $val('quadril_cm'),
+        $val('ombro_a_ombro_cm'),
+        $val('comprimento_braco_cm'),
+        $val('altura_corpo_cm'),
+        $val('comprimento_calca_cm'),
+        $val('comprimento_vestido_cm'),
+        isset($input['medidas_extras']) ? json_encode($input['medidas_extras'], JSON_UNESCAPED_UNICODE) : '{}',
+        $val('observacoes'),
+        $usuarioId,
+        $medidaId,
+        $clienteId,
+    ]);
+    $r = $pdo->prepare('SELECT * FROM clientes_medidas WHERE id = ?');
+    $r->execute([$medidaId]);
     return $r->fetch();
 }
 

@@ -1,4 +1,4 @@
-import { apiFetch, escHtml, formatarBRL, formatarDataBR } from '../api.js';
+import { apiFetch, escHtml, formatarBRL, formatarDataBR, hojeISO } from '../api.js';
 
 export function renderCadastrosPage(container, _appState, helpers) {
   let aba = 'CLIENTES'; // CLIENTES | COSTUREIRAS | FUNCIONARIOS | CREDORES
@@ -6,6 +6,7 @@ export function renderCadastrosPage(container, _appState, helpers) {
   let costureiras = [];
   let funcionarios = [];
   let credores = [];
+  let categoriasMedidas = [];
   let buscaCli = '';
   let clienteDetalhe = null;
   let erro = null;
@@ -13,16 +14,18 @@ export function renderCadastrosPage(container, _appState, helpers) {
 
   async function carregar() {
     try {
-      const [clis, costs, funcs, creds] = await Promise.all([
+      const [clis, costs, funcs, creds, cats] = await Promise.all([
         apiFetch(`/api/clientes${buscaCli.trim() ? `?busca=${encodeURIComponent(buscaCli.trim())}` : ''}`),
         apiFetch('/api/costureiras'),
         apiFetch('/api/funcionarios'),
         apiFetch('/api/credores'),
+        apiFetch('/api/medidas/categorias').catch(() => []),
       ]);
       clientes = clis || [];
       costureiras = (costs || []).filter((c) => c.ativo !== false);
       funcionarios = (funcs || []).filter((f) => f.ativo !== false);
       credores = (creds || []).filter((c) => c.ativo !== false);
+      categoriasMedidas = cats || [];
     } catch (e) {
       erro = e.message;
     }
@@ -107,22 +110,78 @@ export function renderCadastrosPage(container, _appState, helpers) {
 
   function renderFichaCliente() {
     const c = clienteDetalhe;
+    const medidas = c.medidas || [];
+    const m = medidas[0] || null;
+    let extras = {};
+    if (m?.medidas_extras) {
+      try {
+        extras = typeof m.medidas_extras === 'string' ? JSON.parse(m.medidas_extras) : m.medidas_extras;
+      } catch {
+        extras = {};
+      }
+    }
+
+    const camposPadrao = [
+      ['busto_cm', 'Busto (cm)'],
+      ['cintura_cm', 'Cintura (cm)'],
+      ['quadril_cm', 'Quadril (cm)'],
+      ['ombro_a_ombro_cm', 'Ombro a Ombro (cm)'],
+      ['comprimento_braco_cm', 'Comp. Braço (cm)'],
+      ['altura_corpo_cm', 'Altura do Corpo (cm)'],
+      ['comprimento_calca_cm', 'Comp. Calça (cm)'],
+      ['comprimento_vestido_cm', 'Comp. Vestido (cm)'],
+    ];
+
     return `
       <section class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:0.85rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-block-end:0.65rem;">
           <h2 style="margin:0;">Ficha de ${escHtml(c.nome)}</h2>
-          <div style="display:flex;gap:0.45rem;">
-            <button type="button" id="fc-nova-medida" class="btn btn-primario btn-sm">Nova Medida</button>
-            <button type="button" id="fc-fechar" class="btn btn-secundario btn-sm">Fechar</button>
-          </div>
+          <button type="button" id="fc-fechar" class="btn btn-secundario btn-sm">Fechar</button>
         </div>
         <p style="margin:0 0 1rem;color:var(--texto-secundario);">WhatsApp: <strong>${escHtml(c.telefone_whatsapp)}</strong> ${c.cpf_cnpj ? `• CPF/CNPJ: ${escHtml(c.cpf_cnpj)}` : ''}</p>
-        <h3 style="font-size:1rem;margin:0 0 0.5rem;">Medidas (${(c.medidas || []).length})</h3>
-        ${
-          (c.medidas || []).length === 0
-            ? '<p style="color:var(--texto-secundario);">Nenhuma medida registrada.</p>'
-            : `<div style="display:grid;gap:0.5rem;">${c.medidas.map((m) => `<div style="background:var(--creme);padding:0.65rem 0.85rem;border-radius:8px;border:1px solid var(--borda);"><strong>${formatarDataBR(m.data_medicao)}</strong> • Busto: ${m.busto || '—'} | Cintura: ${m.cintura || '—'} | Quadril: ${m.quadril || '—'} | Comp.: ${m.comprimento_peca || '—'} ${m.observacoes ? `<div style="font-size:0.82rem;color:var(--texto-secundario);">Obs: ${escHtml(m.observacoes)}</div>` : ''}</div>`).join('')}</div>`
-        }
+
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-block-end:0.75rem;">
+          <div>
+            <h3 style="font-size:1.05rem;margin:0;">Medidas</h3>
+            ${m ? `<div style="font-size:0.8rem;color:var(--texto-secundario);">Última atualização: ${formatarDataBR(m.data_medicao)}</div>` : '<div style="font-size:0.8rem;color:var(--texto-secundario);">Preencha os campos abaixo e salve</div>'}
+          </div>
+          <button type="button" id="fc-nova-cat-med" class="btn btn-secundario btn-sm">Nova categoria de medida</button>
+        </div>
+
+        <form id="form-medidas-cli" style="display:grid;gap:0.85rem;">
+          <div class="grid-4">
+            ${camposPadrao
+              .map(
+                ([campo, label]) => `
+              <div>
+                <label style="font-size:0.84rem;">${label}</label>
+                <input type="text" data-med-campo="${campo}" value="${escHtml(m?.[campo] ?? '')}" placeholder="Ex: 92" />
+              </div>
+            `,
+              )
+              .join('')}
+            ${categoriasMedidas
+              .map(
+                (cat) => `
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.25rem;margin-block-end:0.35rem;">
+                  <label style="font-size:0.84rem;margin:0;">${escHtml(cat.nome)} (${escHtml(cat.unidade || 'cm')})</label>
+                  <button type="button" class="btn-del-cat-med" data-cat-id="${cat.id}" data-cat-nome="${escHtml(cat.nome)}" title="Remover categoria" style="border:none;background:transparent;color:var(--cor-perigo);cursor:pointer;font-weight:700;padding:0 0.25rem;min-height:auto;">&times;</button>
+                </div>
+                <input type="text" data-med-extra="${escHtml(cat.nome)}" value="${escHtml(extras?.[cat.nome] ?? '')}" placeholder="Ex: 38" />
+              </div>
+            `,
+              )
+              .join('')}
+          </div>
+          <div>
+            <label style="font-size:0.84rem;">Observações das medidas</label>
+            <textarea id="fc-med-obs" rows="2" placeholder="Anotações sobre caimento, ajustes ou preferências...">${escHtml(m?.observacoes ?? '')}</textarea>
+          </div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="submit" class="btn btn-primario">Salvar medidas</button>
+          </div>
+        </form>
       </section>
     `;
   }
@@ -213,15 +272,106 @@ export function renderCadastrosPage(container, _appState, helpers) {
     });
     if (clienteDetalhe) {
       document.getElementById('fc-fechar').onclick = () => { clienteDetalhe = null; render(); };
-      document.getElementById('fc-nova-medida').onclick = async () => {
-        const busto = window.prompt('Busto (cm):') || '';
-        const cintura = window.prompt('Cintura (cm):') || '';
-        const quadril = window.prompt('Quadril (cm):') || '';
-        const obs = window.prompt('Observações:') || '';
-        await apiFetch(`/api/clientes/${clienteDetalhe.id}/medidas`, { method: 'POST', body: JSON.stringify({ busto, cintura, quadril, observacoes: obs }) });
-        clienteDetalhe = await apiFetch(`/api/clientes/${clienteDetalhe.id}`);
-        sucesso = 'Medida registrada!';
-        render();
+
+      document.getElementById('fc-nova-cat-med').onclick = () => {
+        const dlg = document.createElement('dialog');
+        dlg.style.maxWidth = '420px';
+        dlg.innerHTML = `
+          <form id="form-cat-med" style="padding:1.5rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:1rem;">
+              <h2 style="margin:0;font-size:1.2rem;">Nova categoria de medida</h2>
+              <button type="button" id="cm-fechar" class="btn btn-secundario btn-sm">Fechar</button>
+            </div>
+            <div style="display:grid;gap:0.85rem;">
+              <div>
+                <label>Nome da medida</label>
+                <input type="text" id="cm-nome" required placeholder="Ex: Punho, Coxa, Decote" />
+              </div>
+              <div>
+                <label>Unidade</label>
+                <input type="text" id="cm-unid" value="cm" required />
+              </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:0.5rem;margin-block-start:1.25rem;">
+              <button type="button" id="cm-cancel" class="btn btn-secundario">Cancelar</button>
+              <button type="submit" class="btn btn-primario">Criar</button>
+            </div>
+          </form>
+        `;
+        document.body.appendChild(dlg);
+        dlg.showModal();
+        const fechar = () => { dlg.close(); dlg.remove(); };
+        dlg.querySelector('#cm-fechar').onclick = fechar;
+        dlg.querySelector('#cm-cancel').onclick = fechar;
+        dlg.querySelector('#form-cat-med').onsubmit = async (e) => {
+          e.preventDefault();
+          try {
+            await apiFetch('/api/medidas/categorias', {
+              method: 'POST',
+              body: JSON.stringify({
+                nome: dlg.querySelector('#cm-nome').value.trim(),
+                unidade: dlg.querySelector('#cm-unid').value.trim() || 'cm',
+              }),
+            });
+            categoriasMedidas = await apiFetch('/api/medidas/categorias');
+            fechar();
+            sucesso = 'Categoria de medida criada.';
+            render();
+          } catch (err) {
+            alert(err.message || 'Erro ao criar categoria.');
+          }
+        };
+      };
+
+      container.querySelectorAll('.btn-del-cat-med').forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm(`Remover a categoria "${btn.dataset.catNome}"?`)) return;
+          try {
+            await apiFetch(`/api/medidas/categorias/${btn.dataset.catId}`, { method: 'DELETE' });
+            categoriasMedidas = await apiFetch('/api/medidas/categorias');
+            sucesso = 'Categoria removida.';
+            render();
+          } catch (err) {
+            alert(err.message || 'Erro ao remover categoria.');
+          }
+        };
+      });
+
+      document.getElementById('form-medidas-cli').onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const payload = {
+            data_medicao: hojeISO(),
+            observacoes: document.getElementById('fc-med-obs').value.trim() || null,
+            medidas_extras: {},
+          };
+          container.querySelectorAll('[data-med-campo]').forEach((inp) => {
+            payload[inp.dataset.medCampo] = inp.value.trim();
+          });
+          container.querySelectorAll('[data-med-extra]').forEach((inp) => {
+            const v = inp.value.trim();
+            if (v !== '') payload.medidas_extras[inp.dataset.medExtra] = v;
+          });
+
+          const mAtual = (clienteDetalhe.medidas || [])[0];
+          if (mAtual?.id) {
+            await apiFetch(`/api/clientes/${clienteDetalhe.id}/medidas/${mAtual.id}`, {
+              method: 'PUT',
+              body: JSON.stringify(payload),
+            });
+          } else {
+            await apiFetch(`/api/clientes/${clienteDetalhe.id}/medidas`, {
+              method: 'POST',
+              body: JSON.stringify(payload),
+            });
+          }
+          clienteDetalhe = await apiFetch(`/api/clientes/${clienteDetalhe.id}`);
+          sucesso = 'Medidas salvas com sucesso!';
+          render();
+        } catch (err) {
+          erro = err.message || 'Erro ao salvar medidas.';
+          render();
+        }
       };
     }
   }

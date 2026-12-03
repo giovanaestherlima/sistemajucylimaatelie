@@ -400,6 +400,11 @@ try {
         $body = readJsonBody();
         sendJson(201, registrarMedidaCliente($pdo, (int)$m[1], $body, $usuario['sub']));
     }
+    if (preg_match('#^/api/clientes/(\d+)/medidas/(\d+)$#', $pathname, $m) && in_array($method, ['PUT', 'PATCH'], true)) {
+        exigirPermissaoModulo($pdo, $usuario, 'clientes');
+        $body = readJsonBody();
+        sendJson(200, atualizarMedidaCliente($pdo, (int)$m[1], (int)$m[2], $body, $usuario['sub']));
+    }
     if ($pathname === '/api/medidas/categorias' && $method === 'GET') {
         exigirPermissaoModulo($pdo, $usuario, 'clientes');
         sendJson(200, listarCategoriasMedidas($pdo));
