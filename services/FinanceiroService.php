@@ -201,16 +201,38 @@ function obterResumoFinanceiroFase1(PDO $pdo, array|string|null $filtros = []): 
     }
     $stmtMov = $pdo->prepare(
         "SELECT cm.*, cf.nome AS conta_nome, u.nome AS usuario_nome,
+                DATE_FORMAT(COALESCE(l.data_competencia, DATE(l.criado_em), DATE(cm.criado_em)), '%Y-%m-%d') AS data_lancamento_iso,
+                DATE_FORMAT(l.data_vencimento, '%Y-%m-%d') AS data_vencimento_iso,
                 DATE_FORMAT(COALESCE(cm.data_baixa, DATE(cm.criado_em)), '%Y-%m-%d') AS data_baixa_iso
          FROM caixa_movimentos cm
          JOIN contas_financeiras cf ON cf.id = cm.conta_financeira_id
          LEFT JOIN usuarios u ON u.id = cm.criado_por_id
+         LEFT JOIN lancamento_baixas lb ON lb.id = cm.lancamento_baixa_id
+         LEFT JOIN lancamentos l ON l.id = lb.lancamento_id
          WHERE " . implode(' AND ', $whereMov) . '
          ORDER BY COALESCE(cm.data_baixa, DATE(cm.criado_em)) DESC, cm.id DESC
          LIMIT 200'
     );
     $stmtMov->execute($paramsMov);
     $movimentos = $stmtMov->fetchAll();
+
+    // Calcular saldo corrente por conta (fluxo de conta corrente)
+    $saldosCorrentes = [];
+    foreach ($contas as $c) {
+        $saldosCorrentes[(int)$c['id']] = (int)$c['saldo_atual_centavos'];
+    }
+    foreach ($movimentos as &$mov) {
+        $cid = (int)$mov['conta_financeira_id'];
+        $mov['saldo_apos_centavos'] = $saldosCorrentes[$cid] ?? 0;
+        $tMov = strtoupper((string)$mov['tipo']);
+        $valMov = (int)$mov['valor_centavos'];
+        if (in_array($tMov, ['ENTRADA', 'SUPRIMENTO', 'TRANSFERENCIA_ENTRADA'], true)) {
+            $saldosCorrentes[$cid] = ($saldosCorrentes[$cid] ?? 0) - $valMov;
+        } else {
+            $saldosCorrentes[$cid] = ($saldosCorrentes[$cid] ?? 0) + $valMov;
+        }
+    }
+    unset($mov);
 
     if ($contaId !== null) {
         $contaSel = null;
@@ -319,6 +341,7 @@ function listarContasAReceber(PDO $pdo, array $filtros = []): array
     $rows = $pdo->query(
         "SELECT l.*,
                 cat.nome AS categoria_nome,
+                DATE_FORMAT(COALESCE(l.data_competencia, DATE(l.criado_em)), '%Y-%m-%d') AS data_lancamento_iso,
                 DATE_FORMAT(l.data_vencimento, '%Y-%m-%d') AS data_vencimento_iso,
                 DATE_FORMAT(l.data_baixa, '%Y-%m-%d') AS data_baixa_iso,
                 a.numero_sequencial AS atendimento_numero,
@@ -403,6 +426,9 @@ function listarContasAReceber(PDO $pdo, array $filtros = []): array
         $pagsAtivos = array_values(array_filter($r['pagamentos'], static fn($p) => empty($p['estornado'])));
         $r['pagamentos_ativos'] = $pagsAtivos;
         $r['ultimo_pagamento_id'] = !empty($pagsAtivos[0]['id']) ? (int)$pagsAtivos[0]['id'] : null;
+        if (empty($r['data_baixa_iso']) && !empty($pagsAtivos[0]['data_baixa_iso'])) {
+            $r['data_baixa_iso'] = $pagsAtivos[0]['data_baixa_iso'];
+        }
         if (empty($r['comprovante_url'])) {
             foreach ($pagsAtivos as $pa) {
                 if (!empty($pa['comprovante_url'])) {
@@ -470,6 +496,7 @@ function listarDespesas(PDO $pdo, array $filtros = []): array
                 u_ben.nome AS beneficiario_nome,
                 cr.nome AS credor_nome,
                 COALESCE(cr.nome, u_ben.nome) AS credor_exibicao,
+                DATE_FORMAT(COALESCE(l.data_competencia, DATE(l.criado_em)), '%Y-%m-%d') AS data_lancamento_iso,
                 DATE_FORMAT(l.data_vencimento, '%Y-%m-%d') AS data_vencimento_iso,
                 DATE_FORMAT(l.data_baixa, '%Y-%m-%d') AS data_baixa_iso
          FROM lancamentos l

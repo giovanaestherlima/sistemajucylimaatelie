@@ -239,7 +239,9 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
           <table>
             <thead>
               <tr>
+                <th>Lançamento</th>
                 <th>Vencimento</th>
+                <th>Pagamento</th>
                 <th>Descrição</th>
                 <th>Credor / Categoria</th>
                 <th>Valor</th>
@@ -251,15 +253,19 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
             <tbody>
               ${
                 state.despesas.length === 0
-                  ? '<tr><td colspan="7" style="text-align:center;color:var(--texto-secundario);">Nenhuma conta a pagar encontrada.</td></tr>'
+                  ? '<tr><td colspan="9" style="text-align:center;color:var(--texto-secundario);">Nenhuma conta a pagar encontrada.</td></tr>'
                   : state.despesas
                       .map((d) => {
                         const stExib = String(d.status_exibicao || d.status || '').toUpperCase();
                         const podeBaixa = !['PAGO', 'CANCELADO', 'ESTORNADO'].includes(stExib);
                         const podeEstornar = ['PAGO', 'PARCIAL', 'PAGO_PARCIAL'].includes(stExib);
+                        const dtLanc = d.data_lancamento_iso || d.data_competencia || d.criado_em;
+                        const dtBaixa = d.data_baixa_iso || d.data_baixa;
                         return `
                           <tr>
-                            <td>${formatarDataBR(d.data_vencimento)}</td>
+                            <td>${dtLanc ? formatarDataBR(dtLanc) : '—'}</td>
+                            <td>${formatarDataBR(d.data_vencimento_iso || d.data_vencimento)}</td>
+                            <td>${dtBaixa ? formatarDataBR(dtBaixa) : '—'}</td>
                             <td>
                               <strong>${escHtml(d.descricao)}</strong>
                               ${d.parcela_numero ? `<div style="font-size:0.8rem;color:var(--texto-secundario);">Parcela ${d.parcela_numero}/${d.total_parcelas || d.parcela_numero}</div>` : ''}
@@ -352,7 +358,9 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
           <table>
             <thead>
               <tr>
-                <th>Vencimento / Data</th>
+                <th>Lançamento</th>
+                <th>Vencimento</th>
+                <th>Recebimento</th>
                 <th>Origem / Cliente</th>
                 <th>Total</th>
                 <th>Recebido</th>
@@ -364,7 +372,7 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
             <tbody>
               ${
                 state.contasAReceber.length === 0
-                  ? '<tr><td colspan="7" style="text-align:center;color:var(--texto-secundario);">Nenhuma conta a receber encontrada.</td></tr>'
+                  ? '<tr><td colspan="9" style="text-align:center;color:var(--texto-secundario);">Nenhuma conta a receber encontrada.</td></tr>'
                   : state.contasAReceber
                       .map((c, idx) => {
                         const recebido = Number(c.valor_ja_pago_centavos ?? c.valor_recebido_centavos ?? 0);
@@ -377,9 +385,13 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
                           : c.venda_numero
                             ? `Venda #${c.venda_numero}${c.descricao ? ` — ${c.descricao}` : ''}`
                             : (c.descricao || c.codigo || c.origem || '');
+                        const dtLanc = c.data_lancamento_iso || c.data_competencia || c.criado_em;
+                        const dtBaixa = c.data_baixa_iso || c.data_baixa || c.pagamentos_ativos?.[0]?.data_baixa_iso;
                         return `
                           <tr>
-                            <td>${formatarDataBR(c.data_vencimento || c.data_referencia)}</td>
+                            <td>${dtLanc ? formatarDataBR(dtLanc) : '—'}</td>
+                            <td>${formatarDataBR(c.data_vencimento_iso || c.data_vencimento || c.data_referencia)}</td>
+                            <td>${dtBaixa ? formatarDataBR(dtBaixa) : '—'}</td>
                             <td>
                               <strong>${escHtml(clienteNome)}</strong>
                               <div style="font-size:0.8rem;color:var(--texto-secundario);">${escHtml(origemTexto)}</div>
@@ -487,30 +499,39 @@ export function renderFinanceiroPage(container, appState, modoInicial = 'DESPESA
           <table>
             <thead>
               <tr>
-                <th>Data</th>
+                <th>Lançamento</th>
+                <th>Vencimento</th>
+                <th>Receb. / Baixa</th>
                 <th>Tipo</th>
                 <th>Conta</th>
                 <th>Descrição</th>
                 <th>Valor</th>
+                <th>Saldo após</th>
               </tr>
             </thead>
             <tbody>
               ${
                 movimentos.length === 0
-                  ? '<tr><td colspan="5" style="text-align:center;color:var(--texto-secundario);">Nenhuma movimentação registrada no período.</td></tr>'
+                  ? '<tr><td colspan="8" style="text-align:center;color:var(--texto-secundario);">Nenhuma movimentação registrada no período.</td></tr>'
                   : movimentos
                       .map((m) => {
                         const t = String(m.tipo || '').toUpperCase();
                         const isEntrada = ['ENTRADA', 'SUPRIMENTO', 'RECEBIMENTO', 'TRANSFERENCIA_ENTRADA'].includes(t);
+                        const dtLanc = m.data_lancamento_iso || m.criado_em;
+                        const dtVenc = m.data_vencimento_iso;
+                        const dtBaixa = m.data_baixa_iso || m.data_baixa || m.data_movimento || m.created_at;
                         return `
                           <tr>
-                            <td>${formatarDataBR(m.data_baixa || m.data_movimento || m.created_at)}</td>
+                            <td>${dtLanc ? formatarDataBR(dtLanc) : '—'}</td>
+                            <td>${dtVenc ? formatarDataBR(dtVenc) : '—'}</td>
+                            <td>${dtBaixa ? formatarDataBR(dtBaixa) : '—'}</td>
                             <td><span class="badge ${isEntrada ? 'badge-pronto' : 'badge-orcamento'}">${escHtml(t)}</span></td>
                             <td>${escHtml(m.conta_nome || '—')}</td>
                             <td>${escHtml(m.descricao || '—')}</td>
                             <td class="valor-moeda" style="color:${isEntrada ? 'var(--cor-sucesso)' : 'var(--cor-perigo)'};">
                               ${isEntrada ? '+' : '-'} ${formatarBRL(Math.abs(m.valor_centavos || 0))}
                             </td>
+                            <td class="valor-moeda">${formatarBRL(m.saldo_apos_centavos ?? 0)}</td>
                           </tr>
                         `;
                       })
