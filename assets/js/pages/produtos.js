@@ -223,9 +223,16 @@ export function renderProdutosPage(container, appState) {
                         <td style="font-weight:700;">${p.quantidade_atual}</td>
                         <td><span class="badge ${classeBadgeStatus(p.status)}">${escHtml(p.status)}</span></td>
                         <td style="text-align:right;" data-stop="1">
-                          <button type="button" class="btn btn-secundario btn-sm" data-ed-p="${p.id}">Editar</button>
-                          <button type="button" class="btn btn-secundario btn-sm" data-aj-p="${p.id}">Ajustar</button>
-                          <button type="button" class="btn btn-perigo btn-sm" data-del-p="${p.id}">Excluir</button>
+                          <div style="display:flex;gap:0.4rem;align-items:center;justify-content:flex-end;flex-wrap:nowrap;">
+                            <button type="button" class="btn btn-secundario btn-sm" data-ed-p="${p.id}" style="min-height:32px;padding:0.25rem 0.65rem;font-size:0.82rem;">Editar</button>
+                            <details class="kebab-menu">
+                              <summary aria-label="Mais ações" style="min-height:32px;min-width:32px;padding:0.2rem 0.45rem;">⋮</summary>
+                              <div class="kebab-dropdown">
+                                <button type="button" class="kebab-item" data-aj-p="${p.id}">Ajustar estoque</button>
+                                <button type="button" class="kebab-item kebab-item-perigo" data-del-p="${p.id}">Excluir</button>
+                              </div>
+                            </details>
+                          </div>
                         </td>
                       </tr>`
                       )
@@ -259,6 +266,15 @@ export function renderProdutosPage(container, appState) {
     container.querySelectorAll('[data-vst]').forEach((b) => { b.onclick = () => { filtroStatusVenda = b.dataset.vst; carregarTudo(); }; });
     document.getElementById('form-busca-venda').onsubmit = (e) => { e.preventDefault(); buscaVenda = document.getElementById('v-busca-inp').value; carregarTudo(); };
     container.querySelectorAll('[data-stop]').forEach((el) => { el.onclick = (e) => e.stopPropagation(); });
+    container.querySelectorAll('.kebab-menu').forEach((det) => {
+      det.addEventListener('toggle', () => {
+        if (det.open) {
+          container.querySelectorAll('.kebab-menu[open]').forEach((other) => {
+            if (other !== det) other.open = false;
+          });
+        }
+      });
+    });
     container.querySelectorAll('[data-abrir-v]').forEach((tr) => {
       tr.onclick = async () => { vendaDetalhe = await apiFetch(`/api/vendas-produtos/${tr.dataset.abrirV}`); render(); };
     });
@@ -288,6 +304,15 @@ export function renderProdutosPage(container, appState) {
     document.getElementById('est-f-tipo').onchange = (e) => { filtroTipoEst = e.target.value; carregarTudo(); };
     document.getElementById('est-f-st').onchange = (e) => { filtroStatusEst = e.target.value; carregarTudo(); };
     container.querySelectorAll('[data-stop]').forEach((el) => { el.onclick = (e) => e.stopPropagation(); });
+    container.querySelectorAll('.kebab-menu').forEach((det) => {
+      det.addEventListener('toggle', () => {
+        if (det.open) {
+          container.querySelectorAll('.kebab-menu[open]').forEach((other) => {
+            if (other !== det) other.open = false;
+          });
+        }
+      });
+    });
     container.querySelectorAll('[data-abrir-p]').forEach((tr) => {
       tr.onclick = async () => { produtoDetalhe = await apiFetch(`/api/produtos/${tr.dataset.abrirP}`); render(); };
     });
